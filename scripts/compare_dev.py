@@ -49,7 +49,7 @@ def combine(runs: dict[str, pd.DataFrame]) -> pd.DataFrame:
             raise ValueError(f"run {name!r} covers different questions")
         cols = df.set_index("id")[["strict", "relaxed", "status", "pred_sql"]].add_suffix(f"_{name}")
         if "name_hints" in df:
-            cols[f"hints_{name}"] = df.set_index("id").name_hints.fillna("")
+            cols[f"hints_{name}"] = df.set_index("id").name_hints.astype("object").fillna("")
         out = out.join(cols, on="id")
     return out.sort_values("id").reset_index(drop=True)
 

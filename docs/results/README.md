@@ -10,6 +10,7 @@
 | `heldout.md`, `heldout_metrics.json` | `scripts/eval_heldout.py` | Scores on the 30-question human held-out set, fair `n_words` ablation, every misclassified question |
 | `questions_test.md`, `questions_heldout.md` | `scripts/eval_questions.py --report ...` | SQL pipeline accuracy on our answerable questions (test split; held-out answerable 15), validated and baseline |
 | `gate.md` | `scripts/eval_gate.py` | Answerability gate experiment: refusals, invented answers, end-to-end accuracy with vs without the gate |
+| `module6_dev.md` | `scripts/compare_dev.py` | Module 6 dev set (30 new questions): baseline vs domain notes vs notes + name lookup, by purpose and question, exact McNemar |
 | `groq_vs_ollama.md` | `scripts/compare_providers.py` | Module 5 validation: Groq gpt-oss-120b vs Module 4 Ollama on the same 90 test questions, by dataset and language, exact McNemar |
 | `bird.md` | `scripts/compare_bird.py` | BIRD dev 300-question sample: validated vs baseline by database and difficulty, outcomes, exact McNemar |
 | `modes_comparison.md` | `scripts/compare_modes.py` | Paired validated vs baseline: accuracy by dataset and language, disagreements, exact McNemar test |
@@ -207,4 +208,35 @@ with the current relaxed rules; strict unchanged). Full report: `groq_vs_ollama.
   numbers remain the Ollama numbers; this table is the Module 5 validation of the deployed
   configuration. Since `.env` now sets `LLM_PROVIDER=groq`, rerunning Module 4 scripts needs
   `LLM_PROVIDER=ollama`.
+
+## Notes: Module 6 step 1, domain notes and name lookup (2026-12-06)
+
+New dev set (`data/questions/module6_dev.jsonl`, 30 answerable questions written for Module 6, never
+test or held-out), Groq `openai/gpt-oss-120b`, validated mode. Full report: `module6_dev.md`.
+
+| Purpose | n | Baseline | + domain notes | + notes and name lookup |
+|---|---|---|---|---|
+| IPL champion / final | 10 | 1 | 10 | 10 |
+| Player / driver names | 12 | 4 | 7 | 11 |
+| Controls | 8 | 8 | 8 | 8 |
+| **All (strict)** | 30 | **13** | **25** | **29** |
+
+Exact McNemar (strict): baseline -> notes 13 vs 1 (p = 0.002); notes -> notes + lookup 4 vs 0
+(p = 0.125); baseline -> both 17 vs 1 (p < 0.001).
+
+- **The IPL final note fixes the champion questions** (1 -> 10/10). It was written from a data check
+  on 2026-11-23, before the dev set.
+- **The name lookup fixes the spelling cases** the notes cannot: "Virat Kohli" -> 'V Kohli',
+  "Bumrah" -> 'JJ Bumrah', "Rohit Sharma" -> 'RG Sharma' (picked from 5 listed Sharmas), "Perez" ->
+  'Sergio Pérez'.
+- **Optimistic for the other notes.** The notes on NULL extras (balls faced = not a wide), F1 wins
+  from race results (not standings) and laps / pit stops for races only were written **after seeing
+  the dev baseline failures**; part of the 13 -> 25 gain comes from them, so the dev numbers overstate
+  what to expect on new questions. The unbiased number is the post-freeze check on the 90 test
+  questions (decision D3), run once after all Module 6 changes are frozen.
+- **One regression caused by a note:** dev-017 ("Which bowler has bowled the most deliveries to
+  Kohli?") was right in the baseline; with the wides note the model also excluded wides from
+  *deliveries bowled* (Jadeja 160 instead of 163), so strict marks it wrong.
+- Noise in hints: Hinglish "place" matched the Olist category 'market_place' (dev-027); the answer
+  was not affected.
 
