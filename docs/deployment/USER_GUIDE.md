@@ -60,8 +60,10 @@ After a few seconds you see:
    at 1,000 rows; there are more"), so ask a narrower question for the rest. The CSV opens in Excel
    with Hinglish and accented names intact; text cells that start with `=`, `+`, `-` or `@` get a
    leading `'` so a spreadsheet does not run them as formulas.
-4. **"Names matched in the data"** when the question names a player, team or place: how a word was
-   matched to the exact stored value, e.g. "kohli → V Kohli" (the data stores initials).
+4. **"Names matched in the data"** when the question names a player, team or place: the exact stored
+   value the SQL used and any other matches, e.g. "kohli → V Kohli (used); also in data: T Kohli"
+   (the data stores initials). "none used exactly in the SQL" means the query searched another way
+   (for example a pattern), so check the SQL.
 5. **The SQL** that produced the table. Every number comes from running this query on the data;
    the AI never calculates numbers itself. You can check what was counted, filtered or grouped.
 6. **A grey line** at the bottom: the gate score `P(answerable)`, how long the AI and the whole

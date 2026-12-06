@@ -45,3 +45,12 @@ def test_no_figure_for_other_types_or_bad_spec(chart):
                                           ("Sunrisers Hyderabad", "Sunrisers Hyderabad"), (None, "-")])
 def test_metric_value_format(value, shown):
     assert charts.fmt(value) == shown
+
+
+
+def test_hints_text_marks_used_value_and_lists_others():
+    hints = [{"words": ["kohli"], "value": "V Kohli", "used": True}, {"words": ["kohli"], "value": "T Kohli", "used": False},
+             {"words": ["mumbai", "indians"], "value": "Mumbai Indians", "used": True}]
+    assert charts.hints_text(hints) == "kohli → V Kohli (used); also in data: T Kohli | mumbai indians → Mumbai Indians (used)"
+    none_used = [{"words": ["sharma"], "value": "RG Sharma", "used": False}, {"words": ["sharma"], "value": "I Sharma"}]
+    assert charts.hints_text(none_used) == "sharma → in data: RG Sharma, I Sharma (none used exactly in the SQL)"

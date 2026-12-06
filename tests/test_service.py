@@ -172,7 +172,7 @@ def test_ask_sends_name_hints_to_the_llm_and_returns_them(store):
     r = service.ask(store, "crop", "how many rows for kerala?", BUNDLE, fake)
     assert r["status"] == "answered" and r["rows"] == [[2]]
     assert "'kerala' -> 'Kerala' (2 rows)" in fake.prompts[0]
-    assert r["hints"] == [{"words": ["kerala"], "value": "Kerala", "rows": 2}]
+    assert r["hints"] == [{"words": ["kerala"], "value": "Kerala", "rows": 2, "used": True}]
 
 
 def test_refused_question_has_no_hints(store):
@@ -193,3 +193,20 @@ def test_refused_and_failed_results_have_no_chart(store):
     assert service.ask(store, "crop", "Delete all rows for Kerala", BUNDLE, FakeProvider())["chart"] is None
     failed = service.ask(store, "crop", "Average rainfall?", BUNDLE, FakeProvider(["SELECT rainfall FROM crop_production"]))
     assert failed["status"] == "failed" and failed["chart"] is None and failed["summary"] is None
+
+
+@pytest.mark.parametrize("sql, used", [
+    ("SELECT SUM(runs) FROM d WHERE striker = 'V Kohli'", {"V Kohli": True, "T Kohli": False}),
+    ("SELECT SUM(runs) FROM d WHERE striker LIKE '%Kohli%'", {"V Kohli": False, "T Kohli": False}),
+    ("SELECT 1 FROM d WHERE name = 'O''Brien'", {"V Kohli": False, "T Kohli": False, "O'Brien": True}),
+    (None, {"V Kohli": False, "T Kohli": False}),
+])
+def test_mark_used_hints(sql, used):
+    hints = [{"words": ["kohli"], "value": v, "rows": 1} for v in used]
+    assert {h["value"]: h["used"] for h in service.mark_used_hints(hints, sql)} == used
+
+
+def test_ask_marks_the_hint_value_used_by_the_sql(store):
+    fake = FakeProvider(["SELECT COUNT(*) AS n FROM crop_production WHERE state_name = 'Kerala'"])
+    r = service.ask(store, "crop", "how many rows for kerala?", BUNDLE, fake)
+    assert r["hints"] == [{"words": ["kerala"], "value": "Kerala", "rows": 2, "used": True}]

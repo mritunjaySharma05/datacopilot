@@ -92,6 +92,17 @@ def _rows(df: pd.DataFrame, limit: int) -> list[list]:
     return json.loads(df.head(limit).to_json(orient="values", date_format="iso"))
 
 
+def mark_used_hints(hints: list[dict], sql: str | None) -> list[dict]:
+    """Set hint["used"]: does the SQL contain the value as an exact string literal ('V Kohli')?
+
+    A LIKE pattern such as '%Kohli%' is not an exact use, so no value is marked used then.
+    """
+    for h in hints:
+        literal = "'" + str(h["value"]).replace("'", "''") + "'"
+        h["used"] = bool(sql) and literal in sql
+    return hints
+
+
 def ask(
     store: DatasetStore,
     dataset: str,
@@ -147,6 +158,7 @@ def ask(
                           rows=_rows(df, MAX_RESULT_ROWS), row_count=len(df), truncated=truncated)
         except SQLAttemptError as err:
             result.update(status="failed", sql=err.sql or None, error=str(err))
+        mark_used_hints(result["hints"], result["sql"])
     t_end = clock()
     result["timings_ms"] = {"open": round(1000 * (t_open - t0), 1), "gate": round(1000 * (t_gate - t_open), 1),
                             "llm": round(llm_ms[0], 1),

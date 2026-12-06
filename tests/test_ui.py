@@ -18,7 +18,8 @@ BAR = {**ANSWER, "sql": "SELECT state, SUM(p) AS total FROM t GROUP BY state", "
        "rows": [["Punjab", 900.0], ["Kerala", 330.0]], "row_count": 2,
        "chart": {"type": "bar", "x": "state", "y": "total", "orientation": "v"},
        "summary": "Punjab has the highest total (900); Kerala has the lowest (330), across 2 rows.",
-       "hints": [{"words": ["kerala"], "value": "Kerala", "rows": 2}]}
+       "hints": [{"words": ["kerala"], "value": "Kerala", "rows": 2, "used": True},
+                 {"words": ["kerala"], "value": "Kerala State", "rows": 1, "used": False}]}
 
 
 def response(status=200, body=None, reason="OK"):
@@ -126,7 +127,8 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     assert not at.exception
     assert len(at.get("plotly_chart")) == 1 and not at.expander   # table shown directly, not collapsed
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
-    assert any("Names matched in the data: kerala → Kerala" in c.value for c in at.caption)
+    assert any("Names matched in the data: kerala → Kerala (used); also in data: Kerala State" in c.value
+               for c in at.caption)
 
 
 

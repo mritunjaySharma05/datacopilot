@@ -77,8 +77,7 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
                 st.download_button("Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
                                    file_name=csv_export.file_name(result["dataset"]), mime="text/csv")
         if result.get("hints"):
-            st.caption("Names matched in the data: " + "; ".join(
-                f"{' '.join(h['words'])} → {h['value']}" for h in result["hints"]))
+            st.caption("Names matched in the data: " + charts.hints_text(result["hints"]))
     if result.get("sql"):
         st.code(result["sql"], language="sql")
     gate = result["gate"]

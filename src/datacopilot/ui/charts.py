@@ -68,3 +68,22 @@ def make_figure(chart: dict | None, columns: list[str], rows: list[list]) -> go.
     if kind == "line" and pd.api.types.is_numeric_dtype(data[x]):
         fig.update_xaxes(tickformat="d")  # years without thousands separators
     return fig
+
+
+def hints_text(hints: list[dict]) -> str:
+    """'kohli → V Kohli (used); also in data: T Kohli' per question word, from the API's hints."""
+    groups: dict[str, list[dict]] = {}
+    for h in hints:
+        groups.setdefault(" ".join(h["words"]), []).append(h)
+    parts = []
+    for word, hs in groups.items():
+        used = [h["value"] for h in hs if h.get("used")]
+        other = [h["value"] for h in hs if not h.get("used")]
+        if used:
+            text = f"{word} → {', '.join(used)} (used)"
+            if other:
+                text += f"; also in data: {', '.join(other)}"
+        else:
+            text = f"{word} → in data: {', '.join(other)} (none used exactly in the SQL)"
+        parts.append(text)
+    return " | ".join(parts)
