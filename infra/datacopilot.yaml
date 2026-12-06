@@ -24,8 +24,11 @@ Parameters:
     AllowedValues: [t3.small]
     Description: x86 only (the images are linux/amd64)
   AmiId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Type: AWS::EC2::Image::Id
+    Description: >
+      Amazon Linux 2023 x86_64 AMI. Pinned by infra/deploy.sh (the running instance's AMI, or the latest
+      al2023-ami-kernel-default-x86_64 for a new stack) so that a newer AMI does not replace the instance
+      on every deploy. UPDATE_AMI=1 infra/deploy.sh moves to the latest AMI on purpose.
 
 Resources:
   # ---------------------------------------------------------------- storage

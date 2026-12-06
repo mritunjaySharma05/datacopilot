@@ -55,7 +55,16 @@ def test_only_http_and_https_open():
 def test_instance_hardening_and_encryption():
     assert "HttpTokens: required" in TEMPLATE and "HttpPutResponseHopLimit: 1" in TEMPLATE
     assert "Encrypted: true" in TEMPLATE and "VolumeType: gp3" in TEMPLATE
-    assert "AllowedValues: [t3.small]" in TEMPLATE and "al2023-ami-kernel-default-x86_64" in TEMPLATE
+    assert "AllowedValues: [t3.small]" in TEMPLATE
+
+
+def test_ami_is_pinned_so_deploys_do_not_replace_the_instance():
+    # resolving the "latest" SSM parameter inside the template replaced the instance on a deploy (2026-12-06)
+    amis = TEMPLATE.split("  AmiId:")[1].split("Resources:")[0]
+    assert "Type: AWS::EC2::Image::Id" in amis and "AWS::SSM::Parameter::Value" not in amis
+    deploy = (INFRA / "deploy.sh").read_text()
+    assert "Reservations[0].Instances[0].ImageId" in deploy and "al2023-ami-kernel-default-x86_64" in deploy
+    assert '"AmiId=$AMI_ID"' in deploy and "UPDATE_AMI" in deploy
     for flag in ("BlockPublicAcls", "BlockPublicPolicy", "IgnorePublicAcls", "RestrictPublicBuckets"):
         assert f"{flag}: true" in TEMPLATE
     assert "SSEAlgorithm: AES256" in TEMPLATE and "aws:SecureTransport" in TEMPLATE

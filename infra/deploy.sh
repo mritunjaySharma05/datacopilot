@@ -44,9 +44,22 @@ if [ "$STATUS" = "ROLLBACK_COMPLETE" ]; then   # a failed first create cannot be
   aws cloudformation delete-stack --stack-name "$STACK"
   aws cloudformation wait stack-delete-complete --stack-name "$STACK"
 fi
+# Pin the AMI: keep the running instance's image so a newer Amazon Linux release does not replace the
+# instance (new disk, new certificate) on every deploy. UPDATE_AMI=1 takes the latest image on purpose.
+LATEST_AMI_PARAM=/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+CURRENT_ID=$(stack_output InstanceId)
+if [ -n "$CURRENT_ID" ] && [ "${UPDATE_AMI:-0}" != "1" ]; then
+  AMI_ID=$(aws ec2 describe-instances --instance-ids "$CURRENT_ID" --query 'Reservations[0].Instances[0].ImageId' \
+    --output text | tr -d '\r')
+else
+  AMI_ID=$(aws ssm get-parameter --name "$LATEST_AMI_PARAM" --query Parameter.Value --output text | tr -d '\r')
+fi
+[[ $AMI_ID == ami-* ]] || die "could not determine the AMI (got '$AMI_ID')"
+info "    AMI $AMI_ID"
 aws cloudformation deploy --stack-name "$STACK" --template-file infra/datacopilot.yaml \
   --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
-  --parameter-overrides "SiteHostname=$SITE_HOSTNAME" "AlarmEmail=$ALARM_EMAIL" "BudgetAmountUsd=$BUDGET_USD"
+  --parameter-overrides "SiteHostname=$SITE_HOSTNAME" "AlarmEmail=$ALARM_EMAIL" "BudgetAmountUsd=$BUDGET_USD" \
+  "AmiId=$AMI_ID"
 BUCKET=$(stack_output BucketName)
 REGISTRY=$(stack_output Registry)
 INSTANCE_ID=$(stack_output InstanceId)
