@@ -16,11 +16,13 @@ from typing import Callable
 import pandas as pd
 
 from datacopilot.pipeline.answerability import MODEL_PATH, THRESHOLD, load_model, predict_answerable
+from datacopilot.pipeline.evidence import question_evidence
 from datacopilot.pipeline.features import DatasetContext, build_context
 from datacopilot.pipeline.llm import LLMProvider, describe, get_provider
 from datacopilot.pipeline.profiler import get_schema, get_sqlite_schema
 from datacopilot.pipeline.runner import SQLAttemptError, answer
 from datacopilot.pipeline.sql_generator import generate_sql
+from datacopilot.pipeline.value_lookup import ValueIndex, build_index
 from datacopilot.questions import CSV_GLOB, DATASETS, DIALECT, PROCESSED_DIR, connect
 
 MAX_RESPONSE_ROWS = 200  # rows sent back to the client (the query itself is capped at executor.MAX_ROWS)
@@ -48,6 +50,7 @@ class Dataset:
     conn: object
     schema: dict
     context: DatasetContext
+    index: ValueIndex = field(default_factory=ValueIndex, repr=False)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -77,7 +80,8 @@ class DatasetStore:
                     raise DatasetUnavailableError(f"Dataset {name!r} has no data files in {self.processed_dir}")
                 conn = connect(name, self.processed_dir, check_same_thread=False)
                 schema = get_sqlite_schema(conn) if DIALECT[name] == "sqlite" else get_schema(conn)
-                self._open[name] = Dataset(name, DIALECT[name], conn, schema, build_context(conn, schema))
+                self._open[name] = Dataset(name, DIALECT[name], conn, schema, build_context(conn, schema),
+                                           build_index(conn, name, schema))
             return self._open[name]
 
 
@@ -112,7 +116,7 @@ def ask(
               "gate": {"answerable": answerable, "p_answerable": round(p, 4),
                        "threshold": bundle.get("threshold", THRESHOLD)},
               "llm": describe(provider), "sql": None, "columns": [], "rows": [], "row_count": 0,
-              "truncated": False, "error": None}
+              "truncated": False, "error": None, "hints": []}
     llm_ms = [0.0]
 
     def timed_generate(*args, **kwargs) -> str:
@@ -127,9 +131,12 @@ def ask(
                       message=f"This question does not look answerable from the {dataset} data "
                               f"(P(answerable) = {p:.2f}), so no SQL was run.")
     else:
+        evidence, matches = question_evidence(dataset, question, ds.index)
+        result["hints"] = [{"words": list(m.words), "value": m.value, "rows": m.rows} for m in matches]
         try:
             with ds.lock:
-                sql, df = answer(ds.conn, question, ds.schema, timed_generate, dialect=ds.dialect)
+                sql, df = answer(ds.conn, question, ds.schema, timed_generate, evidence=evidence,
+                                 dialect=ds.dialect)
             result.update(status="answered", sql=sql, columns=[str(c) for c in df.columns],
                           rows=_rows(df, MAX_RESPONSE_ROWS), row_count=len(df),
                           truncated=len(df) > MAX_RESPONSE_ROWS)

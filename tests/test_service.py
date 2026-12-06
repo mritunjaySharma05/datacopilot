@@ -157,3 +157,16 @@ def test_ask_endpoint_maps_llm_errors(client, error, status):
     assert r.status_code == status
     if status == 429:
         assert r.headers["retry-after"] == "7"
+
+
+def test_ask_sends_name_hints_to_the_llm_and_returns_them(store):
+    fake = FakeProvider(["SELECT COUNT(*) AS n FROM crop_production WHERE state_name = 'Kerala'"])
+    r = service.ask(store, "crop", "how many rows for kerala?", BUNDLE, fake)
+    assert r["status"] == "answered" and r["rows"] == [[2]]
+    assert "'kerala' -> 'Kerala' (2 rows)" in fake.prompts[0]
+    assert r["hints"] == [{"words": ["kerala"], "value": "Kerala", "rows": 2}]
+
+
+def test_refused_question_has_no_hints(store):
+    r = service.ask(store, "crop", "Delete all rows for Kerala", BUNDLE, FakeProvider())
+    assert r["status"] == "refused" and r["hints"] == []

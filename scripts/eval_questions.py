@@ -40,11 +40,13 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from datacopilot.pipeline.evidence import MODES as EVIDENCE_MODES, question_evidence  # noqa: E402
 from datacopilot.pipeline.executor import run_query  # noqa: E402
 from datacopilot.pipeline.llm import LLMError, RateLimitRetry, get_provider  # noqa: E402
 from datacopilot.pipeline.profiler import get_schema, get_sqlite_schema  # noqa: E402
 from datacopilot.pipeline.runner import SQLAttemptError, answer  # noqa: E402
 from datacopilot.pipeline.sql_generator import generate_sql  # noqa: E402
+from datacopilot.pipeline.value_lookup import build_index  # noqa: E402
 from datacopilot.questions import (  # noqa: E402
     DIALECT, PROCESSED_DIR, QUESTIONS_DIR, answers_match, answers_match_relaxed, connect, is_ordered,
     is_ranking, key_columns, load_dev, load_heldout, load_question_set, normalize_value,
@@ -83,6 +85,14 @@ class Datasets:
             self._cache[dataset] = (conn, schema)
         return self._cache[dataset]
 
+    def index(self, dataset: str):
+        """Name-lookup index for a dataset (built on first use)."""
+        key = ("index", dataset)
+        if key not in self._cache:
+            conn, schema = self(dataset)
+            self._cache[key] = build_index(conn, dataset, schema)
+        return self._cache[key]
+
 
 def result_rows(df: pd.DataFrame) -> list[list]:
     """DataFrame -> rows normalized like the stored gold answers."""
@@ -102,14 +112,14 @@ def status_of(error: str) -> str:
 
 
 def evaluate_question(row: dict, conn, schema: dict, use_validator: bool = True,
-                      generate: Callable[..., str] | None = None) -> dict:
+                      generate: Callable[..., str] | None = None, evidence: str | None = None) -> dict:
     """Run one question through the pipeline and score it against its gold answer."""
     record = {"id": row["id"], "question_set": row["question_set"], "dataset": row["dataset"],
               "difficulty": row["difficulty"], "question": row["question"], "gold_sql": row["gold_sql"],
               "pred_sql": "", "status": "", "strict": False, "relaxed": False, "error": "", "seconds": 0.0}
     start = time.monotonic()
     try:
-        sql, df = answer(conn, row["question"], schema, generate or generate_sql,
+        sql, df = answer(conn, row["question"], schema, generate or generate_sql, evidence=evidence,
                          dialect=DIALECT[row["dataset"]], use_validator=use_validator)
     except SQLAttemptError as err:
         record.update(pred_sql=err.sql, error=str(err), status=status_of(str(err)))
@@ -187,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", choices=("train", "test", "all"), default="test")
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     parser.add_argument("--limit", type=int, default=None, help="Only the first N questions (smoke test)")
+    parser.add_argument("--evidence", choices=EVIDENCE_MODES, default="none",
+                        help="Prompt evidence: none (Module 4/5 prompt), notes, or notes+lookup (Module 6)")
     parser.add_argument("--questions-dir", type=Path, default=QUESTIONS_DIR)
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
@@ -204,12 +216,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     generate = functools.partial(generate_sql, provider=provider)
     llm = f"{provider.name}:{provider.model}"
-    suffix = "" if provider.name == "ollama" else f"-{provider.name}"
+    suffix = ("" if provider.name == "ollama" else f"-{provider.name}") + \
+        ("" if args.evidence == "none" else f"-{args.evidence.replace('+', '-')}")
     questions = load_questions(args.sets, args.split, args.questions_dir)[: args.limit]
     datasets = Datasets(args.processed_dir)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     label = f"{'+'.join(args.sets)}_{args.split}"
-    print(f"LLM: {llm}")
+    print(f"LLM: {llm} | evidence: {args.evidence}")
     all_records = []
     for mode in args.modes:
         print(f"Mode: {mode} | sets: {', '.join(args.sets)} | split: {args.split} | questions: {len(questions)}")
@@ -217,11 +230,16 @@ def main(argv: list[str] | None = None) -> int:
         for i, row in enumerate(questions, 1):
             conn, schema = datasets(row["dataset"])
             try:
-                rec = evaluate_question(row, conn, schema, use_validator=mode == "validated", generate=generate)
+                evidence, matches = question_evidence(
+                    row["dataset"], row["question"],
+                    datasets.index(row["dataset"]) if args.evidence == "notes+lookup" else None, args.evidence)
+                rec = evaluate_question(row, conn, schema, use_validator=mode == "validated", generate=generate,
+                                        evidence=evidence)
             except requests.ConnectionError:
                 print(f"Could not reach the LLM ({llm}). Is it running? (check .env)", file=sys.stderr)
                 return 1
-            records.append({**rec, "mode": mode, "llm": llm,
+            records.append({**rec, "mode": mode, "llm": llm, "evidence_mode": args.evidence,
+                            "name_hints": "; ".join(f"{'+'.join(m.words)}={m.value}" for m in matches),
                             **{k: row[k] for k in ("purpose", "language") if k in row}})
             mark = "OK  " if rec["strict"] else ("ok~ " if rec["relaxed"] else "FAIL")
             note = f" ({rec['error'][:70]})" if rec["error"] else ""

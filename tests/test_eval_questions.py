@@ -224,3 +224,30 @@ def test_load_questions_dev_set_and_main_keeps_purpose(tmp_path, monkeypatch):
     [path] = out.glob("questions_validated-groq_dev_test_*.csv")
     df = pd.read_csv(path)
     assert df.purpose.tolist() == ["control"] and df.language.tolist() == ["en"] and df.strict.tolist() == [True]
+
+
+def test_main_evidence_mode_names_file_and_records_hints(tmp_path, monkeypatch):
+    import pandas as pd
+    qdir, out = tmp_path / "q", tmp_path / "out"
+    write_jsonl(qdir / "module6_dev.jsonl", [{
+        "id": "dev-001", "dataset": "crop", "question": "Total Rice production?", "gold_sql": GOLD_SQL,
+        "gold_answer": [["Rice", 15], ["Wheat", 7]], "answerable": True, "unanswerable_type": None,
+        "difficulty": "medium", "split": "dev", "language": "en", "purpose": "control"}])
+    db = duckdb.connect()
+    db.execute("CREATE TABLE crop_production AS SELECT * FROM (VALUES ('Rice', 15.0), ('Wheat', 7.0)) t(crop, production)")
+    schema = {"crop_production": [{"name": "crop", "type": "VARCHAR", "samples": []},
+                                  {"name": "production", "type": "DOUBLE", "samples": []}]}
+    seen = {}
+
+    def fake_generate(question, schema, **kw):
+        seen["evidence"] = kw.get("evidence")
+        return GOLD_SQL
+    monkeypatch.setattr(eq.Datasets, "__call__", lambda self, ds: (db, schema))
+    monkeypatch.setattr(eq, "generate_sql", fake_generate)
+    monkeypatch.setattr(eq, "get_provider", lambda: FakeProvider("groq"))
+    assert eq.main(["--sets", "dev", "--modes", "validated", "--evidence", "notes+lookup",
+                    "--questions-dir", str(qdir), "--out-dir", str(out)]) == 0
+    [path] = out.glob("questions_validated-groq-notes-lookup_dev_test_*.csv")
+    df = pd.read_csv(path)
+    assert df.evidence_mode.tolist() == ["notes+lookup"] and df.name_hints.tolist() == ["rice=Rice"]
+    assert "'rice' -> 'Rice'" in seen["evidence"]

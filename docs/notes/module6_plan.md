@@ -65,6 +65,19 @@ the choice visible. If one value clearly dominates, the note says so.
 nothing; "sharma" matches 12 players), so ambiguous or first-name-only questions can still be
 answered for the wrong player; an alias table for well-known players is a possible Module 7 item.
 
+### Implementation and provenance (2026-12-06)
+
+- `src/datacopilot/pipeline/domain_notes.py`: per-dataset notes; `value_lookup.py`: name index and
+  matching (whole words, case- and accent-insensitive, generic words skipped, neighbouring words
+  treated as one name, at most 5 values per word); `evidence.py`: one function builds the prompt
+  hint for both the API and `eval_questions.py --evidence none|notes|notes+lookup`.
+- **Provenance of the notes.** The IPL final / champion note comes from the 2026-11-23 data check,
+  before the dev set existed. The other notes (extras NULL when absent, so balls faced = not a wide;
+  F1 race wins from `f1_session_results` with `session_type = 'R'`, not standings; laps and pit
+  stops for races only) were written on 2026-12-06 **after seeing failures in the dev baseline**.
+  The dev-set gain from them is therefore optimistic. The unbiased number is the post-freeze check
+  on the 90 test questions (D3), run once after all Module 6 changes are frozen.
+
 ### Validation (new questions only)
 
 - New file `data/questions/module6_dev.jsonl`, split `"dev"`: about 30 answerable questions written
