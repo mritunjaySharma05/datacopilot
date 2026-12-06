@@ -44,6 +44,16 @@ require_env() {  # require_env KEY... : fail with a clear message if a .env sett
   for key in "$@"; do [ -n "$(env_get "$key")" ] || die "set $key in $ENV_FILE (see docs/notes/handoff.md)"; done
 }
 
+need_aws_session() {  # fail clearly when the AWS sign-in has expired (instead of "stack not found")
+  local err
+  if ! err=$(aws sts get-caller-identity --query Account --output text 2>&1 >/dev/null); then
+    case $err in
+      *xpired*|*login*|*credentials*|*Unable\ to\ locate*) die "AWS sign-in missing or expired: run 'aws login' and try again" ;;
+      *) die "AWS CLI failed: ${err%%$'\n'*}" ;;
+    esac
+  fi
+}
+
 stack_output() {  # stack_output NAME : one output value of the stack (empty if missing)
   aws cloudformation describe-stacks --stack-name "$STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null | tr -d '\r'

@@ -3,6 +3,7 @@
 #   infra/start.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 need aws curl
+need_aws_session
 ID=$(stack_output InstanceId)
 URL=$(stack_output Url)
 [ -n "$ID" ] || die "stack $STACK not found"

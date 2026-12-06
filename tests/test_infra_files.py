@@ -176,3 +176,25 @@ def test_only_redacted_module5_report_can_be_committed():
         return subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
     assert ignored("docs/reports/DataCopilot_Module5_Report.pdf")          # unredacted: portal only
     assert not ignored("docs/reports/DataCopilot_Module5_Submission.pdf")  # redacted copy
+
+
+def test_every_aws_script_checks_the_session_first():
+    for name in ("deploy.sh", "status.sh", "start.sh", "stop.sh", "delete.sh"):
+        text = (INFRA / name).read_text()
+        assert "need_aws_session" in text, name
+        assert text.index("need_aws_session") < text.index("stack_") if "stack_" in text else True
+
+
+@needs_bash
+@pytest.mark.parametrize("stderr, message", [
+    ("aws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'.", "run 'aws login'"),
+    ("Unable to locate credentials. You can configure credentials by running aws configure.", "run 'aws login'"),
+    ("Could not connect to the endpoint URL", "AWS CLI failed: Could not connect"),
+])
+def test_need_aws_session_explains_failures(tmp_path, stderr, message):
+    fake = tmp_path / "aws"
+    fake.write_text(f"#!/bin/sh\necho \"{stderr}\" >&2\nexit 255\n")
+    fake.chmod(0o755)
+    out = subprocess.run([BASH, "-c", "source infra/lib.sh; need_aws_session"], cwd=ROOT, capture_output=True,
+                         text=True, env={"PATH": f"{tmp_path}:/usr/bin:/bin", "ENV_FILE": "/nonexistent"})
+    assert out.returncode != 0 and message in out.stderr

@@ -3,6 +3,7 @@
 #   infra/status.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 need aws curl
+need_aws_session
 if ! stack_exists; then info "stack $STACK: not deployed"; exit 0; fi
 ID=$(stack_output InstanceId)
 URL=$(stack_output Url)

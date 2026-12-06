@@ -9,6 +9,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT"
 need aws docker git curl
+need_aws_session
 
 # ---------------------------------------------------------------- settings
 require_env GROQ_API_KEY BASIC_AUTH_PASSWORD SITE_HOSTNAME ALARM_EMAIL

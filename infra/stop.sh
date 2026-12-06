@@ -3,6 +3,7 @@
 #   infra/stop.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 need aws
+need_aws_session
 ID=$(stack_output InstanceId)
 [ -n "$ID" ] || die "stack $STACK not found"
 aws ec2 stop-instances --instance-ids "$ID" >/dev/null

@@ -5,6 +5,7 @@
 # log groups, alarm, SNS topic, budget, IAM role, security group) and the two SSM parameters.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 need aws
+need_aws_session
 printf 'This deletes the whole DataCopilot deployment in %s. Type "%s" to continue: ' "$REGION" "$STACK"
 read -r answer
 [ "$answer" = "$STACK" ] || die "cancelled"
