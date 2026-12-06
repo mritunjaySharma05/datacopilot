@@ -44,11 +44,21 @@ Tips:
 
 After a few seconds you see:
 
-1. **A green line** with the number of rows, then the **result table**. At most 200 rows are
-   shown (the query itself stops at 1,000 rows).
-2. **The SQL** that produced the table. Every number comes from running this query on the data;
+1. **A one-line summary in bold**, e.g. "West Bengal has the highest total production (258,092,849);
+   Odisha has the lowest (119,422,742), across 5 rows." Every number in it is computed from the result
+   table, not written by the AI. A share of the total ("... is 28.1% of the total") appears only for
+   sums and counts over the complete result, never for averages or a top-N list.
+2. **A chart chosen from the shape of the result**: a single big number for a one-value answer, a bar
+   chart for a category with a number (up to 30 categories), a line chart for values over years,
+   seasons or months, a scatter plot for two numbers. Other results are shown as a table only.
+   Hover over a bar or point to see its exact value.
+3. **The result table** with the row count. At most 200 rows are shown (the query itself stops at
+   1,000 rows).
+4. **"Names matched in the data"** when the question names a player, team or place: how a word was
+   matched to the exact stored value, e.g. "kohli → V Kohli" (the data stores initials).
+5. **The SQL** that produced the table. Every number comes from running this query on the data;
    the AI never calculates numbers itself. You can check what was counted, filtered or grouped.
-3. **A grey line** at the bottom: the gate score `P(answerable)`, how long the AI and the whole
+6. **A grey line** at the bottom: the gate score `P(answerable)`, how long the AI and the whole
    request took, and a request id (useful when reporting a problem).
 
 Read the SQL when an answer looks surprising: the question may have been understood differently

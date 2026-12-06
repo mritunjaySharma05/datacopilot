@@ -170,3 +170,18 @@ def test_ask_sends_name_hints_to_the_llm_and_returns_them(store):
 def test_refused_question_has_no_hints(store):
     r = service.ask(store, "crop", "Delete all rows for Kerala", BUNDLE, FakeProvider())
     assert r["status"] == "refused" and r["hints"] == []
+
+
+def test_answered_result_has_chart_and_computed_summary(store):
+    sql = "SELECT state_name, SUM(production) AS total FROM crop_production GROUP BY state_name"
+    r = service.ask(store, "crop", "Total production per state?", BUNDLE, FakeProvider([sql]))
+    assert r["chart"] == {"type": "bar", "x": "state_name", "y": "total", "orientation": "v"}
+    # Punjab 900 vs Kerala 250 + 80 = 330 (from CROP_CSV); share only because SUM and no LIMIT
+    assert r["summary"] == ("Punjab has the highest total (900); Kerala has the lowest (330), across 2 rows. "
+                            f"Punjab is {100 * 900 / 1230:.1f}% of the total (1,230).")
+
+
+def test_refused_and_failed_results_have_no_chart(store):
+    assert service.ask(store, "crop", "Delete all rows for Kerala", BUNDLE, FakeProvider())["chart"] is None
+    failed = service.ask(store, "crop", "Average rainfall?", BUNDLE, FakeProvider(["SELECT rainfall FROM crop_production"]))
+    assert failed["status"] == "failed" and failed["chart"] is None and failed["summary"] is None

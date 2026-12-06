@@ -12,7 +12,13 @@ APP = str(Path(__file__).resolve().parents[1] / "src" / "datacopilot" / "ui" / "
 ANSWER = {"request_id": "abc123", "status": "answered", "sql": "SELECT 2 AS n", "columns": ["n"], "rows": [[2]],
           "row_count": 1, "truncated": False, "error": None,
           "gate": {"answerable": True, "p_answerable": 0.9, "threshold": 0.5},
-          "timings_ms": {"llm": 1200.0, "total": 1500.0}}
+          "timings_ms": {"llm": 1200.0, "total": 1500.0}, "hints": [],
+          "chart": {"type": "metric", "x": None, "y": "n", "orientation": None}, "summary": "n: 2."}
+BAR = {**ANSWER, "sql": "SELECT state, SUM(p) AS total FROM t GROUP BY state", "columns": ["state", "total"],
+       "rows": [["Punjab", 900.0], ["Kerala", 330.0]], "row_count": 2,
+       "chart": {"type": "bar", "x": "state", "y": "total", "orientation": "v"},
+       "summary": "Punjab has the highest total (900); Kerala has the lowest (330), across 2 rows.",
+       "hints": [{"words": ["kerala"], "value": "Kerala", "rows": 2}]}
 
 
 def response(status=200, body=None, reason="OK"):
@@ -96,3 +102,26 @@ def test_app_shows_api_error(monkeypatch):
     monkeypatch.setattr(client, "health", down)
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert "Cannot reach the API" in at.error[0].value
+
+
+
+def test_app_shows_metric_tile_and_summary(fake_api):
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("How many?").run()
+    at.button[0].click().run()
+    assert at.metric[0].label == "n" and at.metric[0].value == "2"
+    assert any("n: 2." in m.value for m in at.markdown)
+    assert not at.get("plotly_chart")
+
+
+def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
+    monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok", "llm": {"provider": "fake", "model": "m"}})
+    monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
+    monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: BAR)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("Total per state?").run()
+    at.button[0].click().run()
+    assert not at.exception
+    assert len(at.get("plotly_chart")) == 1
+    assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
+    assert any("Names matched in the data: kerala → Kerala" in c.value for c in at.caption)

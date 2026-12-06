@@ -11,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # allow `streamlit run` from a checkout
 
-from datacopilot.ui import client  # noqa: E402
+from datacopilot.ui import charts, client  # noqa: E402
 
 EXAMPLES = {
     "crop": "Which state had the highest total rice production?",
@@ -59,8 +59,19 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
     elif status == "failed":
         st.warning(f"No answer: {result['error']}")
     else:
-        st.success(f"{result['row_count']} row(s)" + (" (showing the first rows)" if result["truncated"] else ""))
+        if result.get("summary"):
+            st.markdown(f"**{result['summary']}**")
+        chart = result.get("chart") or {}
+        if chart.get("type") == "metric" and result["rows"]:
+            st.metric(charts.label(chart.get("y")), charts.fmt(result["rows"][0][0]))
+        figure = charts.make_figure(chart, result["columns"], result["rows"])
+        if figure is not None:
+            st.plotly_chart(figure, theme="streamlit", config={"displaylogo": False})
+        st.caption(f"{result['row_count']} row(s)" + (" (showing the first rows)" if result["truncated"] else ""))
         st.dataframe(pd.DataFrame(result["rows"], columns=result["columns"]), hide_index=True)
+        if result.get("hints"):
+            st.caption("Names matched in the data: " + "; ".join(
+                f"{' '.join(h['words'])} → {h['value']}" for h in result["hints"]))
     if result.get("sql"):
         st.code(result["sql"], language="sql")
     gate = result["gate"]

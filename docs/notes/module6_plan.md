@@ -114,6 +114,12 @@ decision D3; (4) the gate still refuses some name questions (vocabulary gap, Mod
 
 ## Step 2. Charts and auto insights in the UI
 
+**Done 2026-12-06.** `pipeline/explainer.py` (chart spec + computed summary, returned by `/ask` as
+`chart` and `summary`), `ui/charts.py` (Plotly figure from the spec), `ui/app.py` (summary, metric
+tile or chart, table, matched names). Found in live checks and fixed: no share of a total for a
+`LIMIT` (top-N) result or for `COUNT(DISTINCT ...)` (overlapping groups). Not yet inspected visually
+in a browser (planned in step 5 with the demo run-through).
+
 **Goal.** Each answer shows a chart chosen from the shape of the result and a short summary whose
 numbers are computed from the result, never written by the LLM (CLAUDE.md rule).
 

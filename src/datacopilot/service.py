@@ -17,6 +17,7 @@ import pandas as pd
 
 from datacopilot.pipeline.answerability import MODEL_PATH, THRESHOLD, load_model, predict_answerable
 from datacopilot.pipeline.evidence import question_evidence
+from datacopilot.pipeline.explainer import explain
 from datacopilot.pipeline.features import DatasetContext, build_context
 from datacopilot.pipeline.llm import LLMProvider, describe, get_provider
 from datacopilot.pipeline.profiler import get_schema, get_sqlite_schema
@@ -116,7 +117,7 @@ def ask(
               "gate": {"answerable": answerable, "p_answerable": round(p, 4),
                        "threshold": bundle.get("threshold", THRESHOLD)},
               "llm": describe(provider), "sql": None, "columns": [], "rows": [], "row_count": 0,
-              "truncated": False, "error": None, "hints": []}
+              "truncated": False, "error": None, "hints": [], "chart": None, "summary": None}
     llm_ms = [0.0]
 
     def timed_generate(*args, **kwargs) -> str:
@@ -138,6 +139,7 @@ def ask(
                 sql, df = answer(ds.conn, question, ds.schema, timed_generate, evidence=evidence,
                                  dialect=ds.dialect)
             result.update(status="answered", sql=sql, columns=[str(c) for c in df.columns],
+                          **explain(df, sql, ds.dialect),
                           rows=_rows(df, MAX_RESPONSE_ROWS), row_count=len(df),
                           truncated=len(df) > MAX_RESPONSE_ROWS)
         except SQLAttemptError as err:
