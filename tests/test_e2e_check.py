@@ -78,12 +78,12 @@ def test_refusal_invalid_sql_rate_limit_and_llm_error_checks():
         if "Delete" in q:
             return Resp(200, {"status": "refused", "sql": None, "timings_ms": {"llm": 0.0}, "gate": {"p_answerable": 0.01},
                               "request_id": "a"})
-        if "bad-sql:r1" in q:
+        if "[e2e:bad-sql]" in q:
             return Resp(200, {"status": "failed", "sql": "SELECT rainfall_mm FROM t",
                               "error": "Validation failed: x (after one retry)", "request_id": "b"})
-        if "rate-limit:r1" in q:
+        if "[e2e:rate-limit]" in q:
             return Resp(429, {"detail": "Groq rate limit reached (HTTP 429). Try again in 3 s."}, {"Retry-After": "3"})
-        if "server-error:r1" in q:
+        if "[e2e:server-error]" in q:
             return Resp(502, {"detail": "The LLM service returned an error"})
         raise AssertionError(q)
     c = ctx(FakeHTTP(ask=ask))
@@ -173,3 +173,19 @@ def test_stub_server_with_the_real_groq_provider():
     finally:
         server.shutdown()
         server.server_close()
+
+
+
+def test_marker_questions_pass_the_real_gate_every_time():
+    """Regression: a random id in the question made the real gate refuse it (2026-12-06)."""
+    from datacopilot import service
+    from datacopilot.pipeline.answerability import load_model, predict_answerable
+    try:
+        ds = service.DatasetStore().get("crop")
+    except service.DatasetUnavailableError:
+        pytest.skip("processed crop data not available")
+    bundle = load_model()
+    for marker in ("bad-sql", "rate-limit", "server-error"):
+        answerable, p = predict_answerable(e2e.MARKED.format(marker), ds.schema, ds.context, bundle)
+        assert answerable, (marker, p)
+    assert "{" not in e2e.MARKED.format("x") and e2e.new_run_id() not in e2e.MARKED.format("x")

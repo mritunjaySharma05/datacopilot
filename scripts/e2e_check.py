@@ -26,10 +26,11 @@ line found is checked not to contain them.
 """
 import argparse
 import json
+import random
+import string
 import subprocess
 import sys
 import time
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,7 +69,7 @@ class Context:
     http: object = requests
     logs: Callable[[float], list[dict]] | None = None   # since (epoch s) -> parsed JSON log lines
     secrets: list[str] = field(default_factory=list)
-    run: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
+    run: str = field(default_factory=lambda: new_run_id())
     sleep: Callable[[float], None] = time.sleep
     sent: list[dict] = field(default_factory=list)       # what to look for in the logs afterwards
 
@@ -81,6 +82,17 @@ class Context:
             body = {"detail": r.text[:200]}
         self.sent.append({"question": question, "request_id": body.get("request_id"), "http_status": r.status_code})
         return r, body
+
+
+def new_run_id() -> str:
+    """Random id for this run (used only in the throwaway wrong password, never in questions)."""
+    return "".join(random.choices(string.ascii_lowercase, k=6))
+
+
+# Test questions are constant: the answerability gate scores the whole text, and any run-specific token
+# (a random id) changes its features and can make it refuse the question. Log lines for these requests
+# are matched by question text from the start time of the run instead.
+MARKED = "How many districts are there in Kerala? [e2e:{}]"
 
 
 def _cell_values(body: dict) -> list:
@@ -126,7 +138,7 @@ def check_refusal(ctx: Context) -> Result:
 
 
 def check_invalid_sql(ctx: Context) -> Result:
-    r, body = ctx.ask("crop", f"How many districts are there in Kerala? [e2e:bad-sql:{ctx.run}]")
+    r, body = ctx.ask("crop", MARKED.format("bad-sql"))
     if body.get("status") == "refused":
         return Result("invalid SQL", False, "the gate refused the test question", body.get("request_id"))
     ok = (r.status_code == 200 and body.get("status") == "failed" and "after one retry" in (body.get("error") or "")
@@ -136,14 +148,14 @@ def check_invalid_sql(ctx: Context) -> Result:
 
 
 def check_rate_limit(ctx: Context) -> Result:
-    r, body = ctx.ask("crop", f"How many districts are there in Kerala? [e2e:rate-limit:{ctx.run}]")
+    r, body = ctx.ask("crop", MARKED.format("rate-limit"))
     ok = r.status_code == 429 and r.headers.get("Retry-After") == "3" and "rate limit" in str(body.get("detail")).lower()
     return Result("rate limit", ok, f"HTTP {r.status_code}, Retry-After {r.headers.get('Retry-After')}: "
                                     f"{body.get('detail')}")
 
 
 def check_llm_error(ctx: Context) -> Result:
-    r, body = ctx.ask("crop", f"How many districts are there in Kerala? [e2e:server-error:{ctx.run}]")
+    r, body = ctx.ask("crop", MARKED.format("server-error"))
     return Result("LLM error", r.status_code == 502, f"HTTP {r.status_code}: {str(body.get('detail'))[:110]}")
 
 
