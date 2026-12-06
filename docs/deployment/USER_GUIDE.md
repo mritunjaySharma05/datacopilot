@@ -44,15 +44,18 @@ Tips:
 
 After a few seconds you see:
 
-1. **A one-line summary in bold**, e.g. "West Bengal has the highest total production (258,092,849);
+1. **A one-line summary in bold** (for a single-value answer, the big number replaces it and the
+   1-row table is under "Show table"), e.g. "West Bengal has the highest total production (258,092,849);
    Odisha has the lowest (119,422,742), across 5 rows." Every number in it is computed from the result
-   table, not written by the AI. A share of the total ("... is 28.1% of the total") appears only for
+   table, not written by the AI. If the query returned more than 1,000 rows, the summary starts
+   with "First 1,000 rows shown; the query returned more." and describes only those rows. A share of the total ("... is 28.1% of the total") appears only for
    sums and counts over the complete result, never for averages or a top-N list.
 2. **A chart chosen from the shape of the result**: a single big number for a one-value answer, a bar
    chart for a category with a number (up to 30 categories), a line chart for values over years,
    seasons or months, a scatter plot for two numbers. Other results are shown as a table only.
    Hover over a bar or point to see its exact value.
-3. **The result table** with the row count, and a **Download CSV** button for the whole table.
+3. **The result table** (numbers with thousands separators, as in the summary; years and ids as
+   stored) with the row count, and a **Download CSV** button for the whole table.
    Results stop at 1,000 rows; if the query had more, the row count line says so ("the query stopped
    at 1,000 rows; there are more"), so ask a narrower question for the rest. The CSV opens in Excel
    with Hinglish and accented names intact; text cells that start with `=`, `+`, `-` or `@` get a

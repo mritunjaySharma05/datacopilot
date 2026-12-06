@@ -146,3 +146,11 @@ def test_explainer_never_calls_an_llm(monkeypatch):
         raise AssertionError("the explainer must not call the LLM")
     monkeypatch.setattr(llm, "get_provider", forbidden)
     explain(df(state=["A", "B"], total=[2.0, 1.0]), "SELECT state, SUM(x) AS total FROM t GROUP BY state")
+
+
+
+def test_truncated_result_summary_says_so_first():
+    out = explain(df(month=["2017-01", "2017-02", "2017-03"], orders=[4, 5, 9]), truncated=True)
+    assert out["summary"].startswith("First 3 rows shown; the query returned more. Orders went from 4")
+    assert not explain(df(month=["2017-01", "2017-02"], orders=[4, 5]))["summary"].startswith("First")
+    assert explain(df(a=[]), truncated=True)["summary"] == "No rows matched the question."

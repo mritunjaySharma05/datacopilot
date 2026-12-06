@@ -143,7 +143,7 @@ def ask(
             truncated = len(df) > MAX_RESULT_ROWS
             df = df.head(MAX_RESULT_ROWS)
             result.update(status="answered", sql=sql, columns=[str(c) for c in df.columns],
-                          **explain(df, sql, ds.dialect),
+                          **explain(df, sql, ds.dialect, truncated),
                           rows=_rows(df, MAX_RESULT_ROWS), row_count=len(df), truncated=truncated)
         except SQLAttemptError as err:
             result.update(status="failed", sql=err.sql or None, error=str(err))

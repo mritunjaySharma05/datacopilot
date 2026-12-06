@@ -203,8 +203,19 @@ def _scatter_summary(df: pd.DataFrame, x: str, y: str) -> str:
             f"{label(y)} from {fmt(data[y].min())} to {fmt(data[y].max())}.")
 
 
-def explain(df: pd.DataFrame, sql: str | None = None, dialect: str = "duckdb") -> dict:
-    """Chart spec and a computed one-paragraph summary for a query result."""
+def explain(df: pd.DataFrame, sql: str | None = None, dialect: str = "duckdb", truncated: bool = False) -> dict:
+    """Chart spec and a computed one-paragraph summary for a query result.
+
+    `truncated` = the query returned more rows than `df` holds; the summary then starts by saying so,
+    because every number after it describes only the rows shown.
+    """
+    out = _explain(df, sql, dialect)
+    if truncated and len(df):
+        out["summary"] = f"First {len(df):,} rows shown; the query returned more. " + out["summary"]
+    return out
+
+
+def _explain(df: pd.DataFrame, sql: str | None, dialect: str) -> dict:
     chart = {"type": "table", "x": None, "y": None, "orientation": None}
     df = _coerce_numeric(df)
     df.columns = [str(c) for c in df.columns]

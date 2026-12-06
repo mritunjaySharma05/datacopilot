@@ -11,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # allow `streamlit run` from a checkout
 
-from datacopilot.ui import charts, client, csv_export  # noqa: E402
+from datacopilot.ui import charts, client, csv_export, table_view  # noqa: E402
 
 EXAMPLES = {
     "crop": "Which state had the highest total rice production?",
@@ -59,20 +59,23 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
     elif status == "failed":
         st.warning(f"No answer: {result['error']}")
     else:
-        if result.get("summary"):
-            st.markdown(f"**{result['summary']}**")
         chart = result.get("chart") or {}
-        if chart.get("type") == "metric" and result["rows"]:
+        is_metric = chart.get("type") == "metric" and bool(result["rows"])
+        if is_metric:  # one value: the tile is the answer; no repeated summary line
             st.metric(charts.label(chart.get("y")), charts.fmt(result["rows"][0][0]))
+        elif result.get("summary"):
+            st.markdown(f"**{result['summary']}**")
         figure = charts.make_figure(chart, result["columns"], result["rows"])
         if figure is not None:
             st.plotly_chart(figure, theme="streamlit", config={"displaylogo": False})
-        st.caption(f"{result['row_count']:,} row(s)"
-                   + (f" (the query stopped at {result['row_count']:,} rows; there are more)" if result["truncated"] else ""))
-        st.dataframe(pd.DataFrame(result["rows"], columns=result["columns"]), hide_index=True)
-        if result["rows"]:
-            st.download_button("Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
-                               file_name=csv_export.file_name(result["dataset"]), mime="text/csv")
+        with (st.expander("Show table") if is_metric else st.container()):
+            st.caption(f"{result['row_count']:,} row(s)"
+                       + (f" (the query stopped at {result['row_count']:,} rows; there are more)"
+                          if result["truncated"] else ""))
+            st.dataframe(table_view.display_table(result["columns"], result["rows"]), hide_index=True)
+            if result["rows"]:
+                st.download_button("Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
+                                   file_name=csv_export.file_name(result["dataset"]), mime="text/csv")
         if result.get("hints"):
             st.caption("Names matched in the data: " + "; ".join(
                 f"{' '.join(h['words'])} → {h['value']}" for h in result["hints"]))

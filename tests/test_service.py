@@ -91,6 +91,7 @@ def test_ask_truncates_rows_sent_back(store, monkeypatch):
     r = service.ask(store, "crop", "List all rows", BUNDLE, FakeProvider(["SELECT * FROM crop_production"]))
     # the query had 3 rows; 2 are returned and the cut is reported
     assert r["row_count"] == 2 and len(r["rows"]) == 2 and r["truncated"]
+    assert r["summary"].startswith("First 2 rows shown; the query returned more.")
 
 
 def test_all_rows_returned_up_to_the_cap(store, monkeypatch):
