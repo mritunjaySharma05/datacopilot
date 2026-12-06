@@ -156,3 +156,12 @@ def test_key_columns(sql, keys):
 ])
 def test_answers_match_relaxed_key_columns(expected, actual, keys, ok):
     assert qs.answers_match_relaxed(expected, actual, ordered=False, keys=keys) is ok
+
+
+def test_load_dev_rejects_other_splits(tmp_path):
+    rows = [{"id": "dev-001", "split": "dev"}, {"id": "dev-002", "split": "test"}]
+    qs.write_jsonl(tmp_path / qs.DEV_FILE, rows[:1])
+    assert [r["id"] for r in qs.load_dev(tmp_path)] == ["dev-001"]
+    qs.write_jsonl(tmp_path / qs.DEV_FILE, rows)
+    with pytest.raises(AssertionError, match="dev-002"):
+        qs.load_dev(tmp_path)

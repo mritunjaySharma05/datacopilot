@@ -1,6 +1,7 @@
 # Module 6 plan: system integration
 
-Status: **plan, waiting for approval** (2026-12-06). No code written yet.
+Status: **approved 2026-12-06**, step 1 in progress. Decisions: D1 prompt note; D2 expose `/api/*`
+through Caddy behind the same login; D3 one post-freeze check on the 90 test questions at the end.
 
 Brief: integrate all components end to end, verify data flows, resolve integration issues,
 prepare for formal testing (Module 7). Deliverables and where they come from:

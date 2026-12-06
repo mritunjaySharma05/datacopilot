@@ -211,3 +211,65 @@ def test_check_catches_heldout_problems(with_heldout, processed, mutate, expecte
     write_jsonl(with_heldout / bq.HELDOUT_FILE, rows)
     problems = bq.check(with_heldout, processed)
     assert any(expected in p for p in problems), problems
+
+
+# ---------------------------------------------------------------- Module 6 dev set
+
+def dev_rows() -> list[dict]:
+    base = {"split": "dev", "gold_answer": None, "difficulty": "medium", "answerable": True,
+            "unanswerable_type": None}
+    return [
+        {**base, "id": "dev-001", "dataset": "ipl", "question": "matches with more than 110 runs?",
+         "language": "en", "purpose": "champion", "gold_sql": "SELECT COUNT(*) FROM ipl_matches WHERE runs > 110"},
+        {**base, "id": "dev-002", "dataset": "ipl", "question": "110 se zyada runs wale matches kitne?",
+         "language": "hinglish", "purpose": "control", "gold_sql": "SELECT COUNT(*) FROM ipl_matches WHERE runs > 110"},
+    ]
+
+
+@pytest.fixture
+def with_dev(built, processed):
+    write_jsonl(built / bq.DEV_FILE, dev_rows())
+    assert bq.build(built, processed) == []
+    return built
+
+
+def test_build_fills_dev_answers_and_check_passes(with_dev, processed):
+    rows = read_jsonl(with_dev / bq.DEV_FILE)
+    assert [r["split"] for r in rows] == ["dev", "dev"] and rows[0]["gold_answer"] == [[9]]
+    assert bq.check(with_dev, processed) == []
+    assert "module6_dev.jsonl" in bq.summary(with_dev) and "champion 1" in bq.summary(with_dev)
+
+
+def test_build_dev_reports_failures_with_label(processed):
+    rows = dev_rows()
+    rows[0]["gold_sql"] = "SELECT nope FROM ipl_matches"
+    out, failed = bq.build_heldout(rows, bq.Connections(processed), label="dev")
+    assert len(out) == 2 and out[0]["gold_answer"] is None and "dev gold_sql failed" in failed[0]
+
+
+@pytest.mark.parametrize("mutate, expected", [
+    (lambda rows: rows[0].update(gold_answer=[[999]]), "stored gold_answer differs"),
+    (lambda rows: rows[0].update(split="test"), "bad split"),
+    (lambda rows: rows[1].update(language="fr"), "language must be one of"),
+    (lambda rows: rows[1].update(purpose="tuning"), "purpose must be one of"),
+    (lambda rows: rows[1].update(answerable=False, unanswerable_type="subjective", gold_sql=None, gold_answer=None),
+     "dev questions must be answerable"),
+    (lambda rows: rows[1].update(id="dev-001"), "duplicate id"),
+    (lambda rows: rows[1].update(id="ipl-000"), "duplicate id"),
+    (lambda rows: rows[1].update(question="MATCHES with more than 110 runs?"), "duplicate question"),
+    (lambda rows: rows[0].update(question="ipl count above 3?"), "same question as ipl-003"),
+])
+def test_check_catches_dev_problems(with_dev, processed, mutate, expected):
+    rows = read_jsonl(with_dev / bq.DEV_FILE)
+    mutate(rows)
+    write_jsonl(with_dev / bq.DEV_FILE, rows)
+    problems = bq.check(with_dev, processed)
+    assert any(expected in p for p in problems), problems
+
+
+def test_check_dev_rejects_copy_of_heldout_question(with_dev, processed):
+    write_jsonl(with_dev / bq.HELDOUT_FILE, [{**heldout_rows()[0], "gold_answer": [[9]]}])
+    rows = read_jsonl(with_dev / bq.DEV_FILE)
+    rows[1]["question"] = "runs above 110 kitne?"  # the held-out question text
+    write_jsonl(with_dev / bq.DEV_FILE, rows)
+    assert any("same question as human-001" in p for p in bq.check(with_dev, processed))

@@ -6,6 +6,8 @@ unanswerable_type, difficulty, split. Rows of both Hinglish sets also have sourc
 Test questions must never be used for prompt examples or training: use
 `train_examples()`, which only ever returns train-split rows. The human held-out set
 (HELDOUT_FILE, split "heldout") is evaluation-only and is never part of SET_FILES.
+The Module 6 dev set (DEV_FILE, split "dev") holds new questions for validating integration
+fixes (domain notes, name lookup); it is never used for training or prompt examples either.
 """
 import datetime as dt
 import decimal
@@ -36,6 +38,10 @@ SET_FILES = {
 # Human-reviewed held-out questions: evaluation only, never training or prompt examples.
 HELDOUT_FILE = "human_heldout.jsonl"
 HELDOUT_SPLIT = "heldout"
+# Module 6 dev questions: validate integration fixes on questions not used before.
+DEV_FILE = "module6_dev.jsonl"
+DEV_SPLIT = "dev"
+DEV_PURPOSES = ("champion", "player_name", "control")
 LANGUAGES = ("en", "hinglish")
 DIFFICULTIES = ("easy", "medium", "hard")
 UNANSWERABLE_TYPES = ("missing_column", "out_of_range", "external_knowledge", "subjective", "write_request")
@@ -172,6 +178,14 @@ def load_heldout(questions_dir: Path = QUESTIONS_DIR) -> list[dict]:
     rows = read_jsonl(questions_dir / HELDOUT_FILE)
     wrong = [r["id"] for r in rows if r["split"] != HELDOUT_SPLIT]
     assert not wrong, f"held-out rows with another split: {wrong}"
+    return rows
+
+
+def load_dev(questions_dir: Path = QUESTIONS_DIR) -> list[dict]:
+    """The Module 6 dev questions (all answerable; every row has split "dev")."""
+    rows = read_jsonl(questions_dir / DEV_FILE)
+    wrong = [r["id"] for r in rows if r["split"] != DEV_SPLIT]
+    assert not wrong, f"dev rows with another split: {wrong}"
     return rows
 
 

@@ -10,6 +10,7 @@ Our own question sets for evaluating DataCopilot on the four Module 3 datasets
 | `unanswerable_questions.jsonl` | 200 | 50 per dataset, 10 of each unanswerable type |
 | `hinglish_unanswerable.jsonl` | 100 | Hinglish versions of 100 unanswerable questions (25 per dataset, 5 of each type per dataset) |
 | `human_heldout.jsonl` | 30 | Human held-out set: 15 answerable, 15 unanswerable, casual English and Hinglish. **Evaluation only** (see below) |
+| `module6_dev.jsonl` | 30 | Module 6 dev set: new answerable questions for validating integration fixes (IPL champions, player names, controls). Never training or prompt examples (see below) |
 
 ## Row format (one JSON object per line)
 
@@ -71,3 +72,24 @@ this set are a robustness check, not a measure of real-user performance.
 - Some questions paraphrase questions in the main sets (e.g. human-009 "avg review score?"
   vs olist-008, human-011 vs olist-009, human-001 vs ipl-018). The texts differ, but the
   intent overlaps, so the held-out set is not fully independent of the training data.
+
+## Module 6 dev set (`module6_dev.jsonl`)
+
+Written 2026-12-06 to validate the Module 6 integration fixes (per-dataset domain notes and the
+name lookup) **without touching the test split or the human held-out set**. 30 answerable
+questions, split `"dev"`, ids `dev-001`...`dev-030`, each with `language` (`en` / `hinglish`)
+and `purpose`:
+
+- `champion` (10): IPL season champions, runners-up, titles per franchise, final venue and player of
+  the match. The final is the season's last match with `match_number` NULL; champion =
+  `COALESCE(winner, eliminator)` (`docs/notes/module6_plan.md`).
+- `player_name` (12): players and drivers named by surname, full name or in Hinglish, while the data
+  stores initials or accents ("V Kohli", "RG Sharma", "Sergio Pérez").
+- `control` (8): ordinary questions on all four datasets that must not get worse.
+
+Gold SQL is hand-written; `build_questions.py` fills `gold_answer` and `--check` re-runs it, checks
+the schema (all answerable, language and purpose tags) and rejects copies of any other set's
+questions, including the held-out set. Some players also appear in held-out questions about other
+statistics (sixes, economy, podiums); the dev questions ask different things, and held-out results
+are never used to tune anything.
+

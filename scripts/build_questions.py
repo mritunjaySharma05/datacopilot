@@ -17,7 +17,8 @@ its English source, and every gold_sql re-run gives the stored gold_answer.
 
 The human held-out set (human_heldout.jsonl, split "heldout") is built and checked the same
 way, but never gets a train/test split and is never dropped from: a failing gold_sql is
-reported as a problem instead.
+reported as a problem instead. The Module 6 dev set (module6_dev.jsonl, split "dev", all
+answerable, each row tagged with a language and a purpose) is handled the same way.
 """
 import argparse
 import sys
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from datacopilot.questions import (  # noqa: E402
-    DATASETS, DIFFICULTIES, FIELDS, HELDOUT_FILE, HELDOUT_SPLIT, LANGUAGES, QUESTIONS_DIR, PROCESSED_DIR, SET_FILES, TEST_SHARE, UNANSWERABLE_TYPES,
+    DATASETS, DEV_FILE, DEV_PURPOSES, DEV_SPLIT, DIFFICULTIES, FIELDS, HELDOUT_FILE, HELDOUT_SPLIT, LANGUAGES, QUESTIONS_DIR, PROCESSED_DIR, SET_FILES, TEST_SHARE, UNANSWERABLE_TYPES,
     answers_match, assign_splits, connect, is_ordered, read_jsonl, run_gold, write_jsonl, MAX_ANSWER_ROWS,
 )
 
@@ -128,11 +129,16 @@ def build(questions_dir: Path, processed_dir: Path) -> list[str]:
         heldout, failed = build_heldout(read_jsonl(heldout_path), conns)
         messages += failed
         write_jsonl(heldout_path, heldout)
+    dev_path = questions_dir / DEV_FILE
+    if dev_path.exists():
+        dev, failed = build_heldout(read_jsonl(dev_path), conns, label="dev")
+        messages += failed
+        write_jsonl(dev_path, dev)
     return messages
 
 
-def build_heldout(rows: list[dict], conns: Connections) -> tuple[list[dict], list[str]]:
-    """Fill gold_answer for answerable held-out rows; keep every row (failures are reported)."""
+def build_heldout(rows: list[dict], conns: Connections, label: str = "held-out") -> tuple[list[dict], list[str]]:
+    """Fill gold_answer for answerable rows of an evaluation-only set; keep every row (failures are reported)."""
     out, failed = [], []
     for row in rows:
         row = {**row, "gold_answer": None}
@@ -140,7 +146,7 @@ def build_heldout(rows: list[dict], conns: Connections) -> tuple[list[dict], lis
             try:
                 row["gold_answer"] = run_gold(conns(row["dataset"]), row["gold_sql"], row["dataset"])
             except Exception as err:  # noqa: BLE001
-                failed.append(f"{row['id']}: held-out gold_sql failed ({type(err).__name__}: {str(err)[:120]})")
+                failed.append(f"{row['id']}: {label} gold_sql failed ({type(err).__name__}: {str(err)[:120]})")
         out.append(row)
     return out, failed
 
@@ -177,7 +183,7 @@ def check_schema(name: str, rows: list[dict], splits: tuple[str, ...] = ("train"
                 problems.append(f"{name}/{rid}: unanswerable rows must have null gold_sql / gold_answer")
         else:
             problems.append(f"{name}/{rid}: answerable must be true/false")
-    if name == "heldout":  # mixed labels by design
+    if name in ("heldout", "dev"):  # checked by check_heldout / check_dev
         return problems
     expected_answerable = name in ANSWERABLE_SETS
     wrong = [r["id"] for r in rows if r.get("answerable") is not expected_answerable]
@@ -199,6 +205,25 @@ def check_heldout(rows: list[dict], other: dict[str, list[dict]]) -> list[str]:
     problems += [f"heldout: duplicate id {i}" for i, n in ids.items() if n > 1 or i in other_ids]
     texts = Counter(norm_question(r.get("question", "")) for r in rows)
     problems += [f"heldout: duplicate question {q!r}" for q, n in texts.items() if n > 1]
+    return problems
+
+
+def check_dev(rows: list[dict], other: dict[str, list[dict]]) -> list[str]:
+    """Dev set: schema with split "dev", all answerable, language and purpose tags, no copies of other sets."""
+    problems = check_schema("dev", rows, splits=(DEV_SPLIT,))
+    problems += [f"dev/{r.get('id', '?')}: dev questions must be answerable" for r in rows if r.get("answerable") is not True]
+    problems += [f"dev/{r.get('id', '?')}: language must be one of {LANGUAGES}"
+                 for r in rows if r.get("language") not in LANGUAGES]
+    problems += [f"dev/{r.get('id', '?')}: purpose must be one of {DEV_PURPOSES}"
+                 for r in rows if r.get("purpose") not in DEV_PURPOSES]
+    seen = {(r["dataset"], norm_question(r["question"])): r["id"] for rs in other.values() for r in rs}
+    problems += [f"dev/{r['id']}: same question as {seen[(r['dataset'], norm_question(r['question']))]}"
+                 for r in rows if (r.get("dataset"), norm_question(r.get("question", ""))) in seen]
+    other_ids = {r["id"] for rs in other.values() for r in rs}
+    ids = Counter(r.get("id") for r in rows)
+    problems += [f"dev: duplicate id {i}" for i, n in ids.items() if n > 1 or i in other_ids]
+    texts = Counter(norm_question(r.get("question", "")) for r in rows)
+    problems += [f"dev: duplicate question {q!r}" for q, n in texts.items() if n > 1]
     return problems
 
 
@@ -298,11 +323,17 @@ def check(questions_dir: Path, processed_dir: Path, run_sql: bool = True) -> lis
     heldout = read_jsonl(heldout_path) if heldout_path.exists() else []
     heldout_problems = check_heldout(heldout, rows) if heldout else []
     problems += heldout_problems
+    dev_path = questions_dir / DEV_FILE
+    dev = read_jsonl(dev_path) if dev_path.exists() else []
+    dev_problems = check_dev(dev, {**rows, "heldout": heldout}) if dev else []
+    problems += dev_problems
     conns = Connections(processed_dir)
     if run_sql and schema_ok["csv"]:
         problems += check_answers(rows["csv"], conns)
     if run_sql and heldout and not heldout_problems:
         problems += check_answers([r for r in heldout if r["answerable"]], conns)
+    if run_sql and dev and not dev_problems:
+        problems += check_answers(dev, conns)
     return problems
 
 
@@ -320,6 +351,11 @@ def summary(questions_dir: Path) -> str:
         n_ans = sum(r["answerable"] for r in rows)
         lines.append(f"  {HELDOUT_FILE:30} {len(rows):4} rows | heldout (evaluation only) | "
                      f"answerable {n_ans} unanswerable {len(rows) - n_ans}")
+    if (questions_dir / DEV_FILE).exists():
+        rows = read_jsonl(questions_dir / DEV_FILE)
+        purpose = Counter(r.get("purpose") for r in rows)
+        lines.append(f"  {DEV_FILE:30} {len(rows):4} rows | dev (Module 6 validation) | "
+                     + " ".join(f"{p} {purpose[p]}" for p in DEV_PURPOSES))
     return "\n".join(lines)
 
 
