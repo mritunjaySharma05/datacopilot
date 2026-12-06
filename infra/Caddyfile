@@ -13,5 +13,12 @@ __SITE_HOSTNAME__ {
 		Referrer-Policy no-referrer
 		-Server
 	}
-	reverse_proxy ui:8501
+	# /api/* goes to the FastAPI backend (prefix stripped: /api/health -> /health), behind the same login;
+	# used by scripts/e2e_check.py --target cloud. Everything else is the Streamlit UI.
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy ui:8501
+	}
 }

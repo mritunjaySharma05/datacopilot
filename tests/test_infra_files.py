@@ -89,8 +89,11 @@ def test_compose_publishes_only_caddy_and_reads_secrets_from_tmpfs():
 
 def test_caddyfile_template_has_auth_and_proxy():
     caddy = (INFRA / "Caddyfile").read_text()
-    for token in ("__SITE_HOSTNAME__", "__AUTH_USER__ __AUTH_HASH__", "basic_auth", "reverse_proxy ui:8501"):
+    for token in ("__SITE_HOSTNAME__", "__AUTH_USER__ __AUTH_HASH__", "basic_auth", "reverse_proxy ui:8501",
+                  "handle_path /api/*", "reverse_proxy api:8000"):
         assert token in caddy
+    # basic_auth is a site-level directive, before (not inside) the /api and UI handlers: both need the login
+    assert caddy.index("basic_auth") < caddy.index("handle_path /api/*") < caddy.index("handle {")
 
 
 # ---------- scripts ----------

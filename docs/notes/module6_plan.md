@@ -184,6 +184,12 @@ meaning of `truncated` breaks the UI text if missed (covered by tests).
 
 ## Step 4. End-to-end integration test script (local and cloud)
 
+**Local part done 2026-12-06.** `scripts/e2e_check.py`, `tests/e2e/stub_llm.py`,
+`docker-compose.e2e.yml`, `/api/*` route in `infra/Caddyfile` (D2; validated with `caddy validate`),
+offline tests in `tests/test_e2e_check.py`. Local run: 8 of 8 checks passed
+(`docs/results/integration_local.md`). The cloud run needs the new version deployed (Caddy route,
+step 1-3 changes), so it runs in step 5 right after `infra/deploy.sh`.
+
 **Design.** `scripts/e2e_check.py --target local|cloud` sends real HTTP requests to the running
 system and writes a Markdown result table (`docs/results/integration_<target>.md`).
 

@@ -129,6 +129,24 @@ password in `.env`, or a data change.
 Pipeline accuracy of the deployed configuration (Groq) on the Module 4 test questions:
 `docs/results/groq_vs_ollama.md` (51.1% strict vs 33.3% for Ollama, exact McNemar p = 0.0004).
 
+### End-to-end check (Module 6)
+
+`scripts/e2e_check.py` sends real requests to a running system and writes
+`docs/results/integration_<target>.md` (exit code 1 if a check fails).
+
+```bash
+# local: normal stack + stub LLM (tests/e2e/stub_llm.py), no Groq quota; covers invalid SQL,
+# rate limit (429 + Retry-After), LLM error (502) and API down (container stopped and restarted)
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
+python scripts/e2e_check.py --target local
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml down
+
+# cloud: the live site; /api/* is behind the same login as the UI; real Groq answers (IPL final note,
+# Kohli name lookup), login refusals, log lines read from CloudWatch /datacopilot/api
+python scripts/e2e_check.py --target cloud
+python scripts/e2e_check.py --target cloud --disruptive   # also stops and restarts the API container via SSM
+```
+
 ## 7. Troubleshooting
 
 | Symptom | Likely cause | Fix |

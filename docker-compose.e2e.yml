@@ -1,0 +1,28 @@
+# Local end-to-end test stack: the normal stack plus a stub LLM (tests/e2e/stub_llm.py).
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
+#   python scripts/e2e_check.py --target local
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml down
+# The API runs its real Groq provider code against the stub, so no Groq quota is used and the
+# failure cases (bad SQL, rate limit, server error) are reproducible.
+
+services:
+  stub-llm:
+    image: python:3.13.18-slim-bookworm
+    command: ["python", "/stub/stub_llm.py", "9000"]
+    volumes:
+      - ./tests/e2e/stub_llm.py:/stub/stub_llm.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  api:
+    environment:
+      LLM_PROVIDER: groq
+      GROQ_API_KEY: e2e-stub-key-not-secret
+      GROQ_MODEL: stub
+      GROQ_BASE_URL: http://stub-llm:9000/openai/v1
+    depends_on:
+      stub-llm:
+        condition: service_healthy
