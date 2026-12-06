@@ -63,3 +63,10 @@ def test_main_picks_newest_runs(tmp_path):
     out = tmp_path / "r.md"
     assert cd.main(["--results-dir", str(tmp_path), "--out", str(out)]) == 0
     assert "notes-lookup_dev_test_20261206_120000.csv" in out.read_text()
+
+
+def test_report_prints_question_notes_only_for_present_ids(monkeypatch):
+    monkeypatch.setattr(cd, "QUESTION_NOTES", {"dev-002": "ambiguous wording", "dev-099": "not in table"})
+    text = cd.report(cd.combine(RUNS), list(RUNS), {k: f"{k}.csv" for k in RUNS})
+    assert "## Notes on individual questions" in text and "- **dev-002**: ambiguous wording" in text
+    assert "dev-099" not in text

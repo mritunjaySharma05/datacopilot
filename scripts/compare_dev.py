@@ -30,6 +30,13 @@ RUNS = {"baseline": "questions_validated-groq_dev_test_*.csv",
         "notes": "questions_validated-groq-notes_dev_test_*.csv",
         "notes+lookup": "questions_validated-groq-notes-lookup_dev_test_*.csv"}
 PURPOSES = ("champion", "player_name", "control")
+# Hand-written interpretation notes for individual questions, printed under the per-question table.
+QUESTION_NOTES = {
+    "dev-017": "Definition ambiguity, not a bug: wides are not balls faced by the batter, so 160 deliveries "
+               "(wides excluded, as the domain note on extras suggests) is a defensible answer to \"deliveries to "
+               "Kohli\"; the gold counts every delivery row (163). Both runs with notes name the same bowler "
+               "(RA Jadeja). Left unchanged (decision 2026-12-06) to avoid further tuning on the dev set.",
+}
 
 
 def newest(results_dir: Path, pattern: str) -> Path:
@@ -109,6 +116,9 @@ def report(table: pd.DataFrame, runs: list[str], files: dict[str, str]) -> str:
         q = d["question"].replace("|", "\\|")
         hint = f" | {d[hint_col] or '-'}" if hint_col else ""
         lines.append(f"| {d['id']} | {d['purpose']} | {q} | " + " | ".join(cells) + hint + " |")
+    notes = {k: v for k, v in QUESTION_NOTES.items() if k in set(table.id)}
+    if notes:
+        lines += ["", "## Notes on individual questions", ""] + [f"- **{k}**: {v}" for k, v in notes.items()]
     return "\n".join(lines) + "\n"
 
 

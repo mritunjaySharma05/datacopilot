@@ -234,9 +234,11 @@ Exact McNemar (strict): baseline -> notes 13 vs 1 (p = 0.002); notes -> notes + 
   the dev baseline failures**; part of the 13 -> 25 gain comes from them, so the dev numbers overstate
   what to expect on new questions. The unbiased number is the post-freeze check on the 90 test
   questions (decision D3), run once after all Module 6 changes are frozen.
-- **One regression caused by a note:** dev-017 ("Which bowler has bowled the most deliveries to
-  Kohli?") was right in the baseline; with the wides note the model also excluded wides from
-  *deliveries bowled* (Jadeja 160 instead of 163), so strict marks it wrong.
+- **One question lost, a definition ambiguity rather than a bug:** dev-017 ("Which bowler has bowled
+  the most deliveries to Kohli?") was right in the baseline. With the note on extras, the model
+  excluded wides (RA Jadeja, 160). Wides are not balls faced by the batter, so 160 is a defensible
+  answer to "deliveries to Kohli"; the gold counts every delivery row (163), so strict marks it wrong.
+  The note was left unchanged (decision 2026-12-06) to avoid tuning further on the dev set.
 - Noise in hints: Hinglish "place" matched the Olist category 'market_place' (dev-027); the answer
   was not affected.
 

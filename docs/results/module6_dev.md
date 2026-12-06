@@ -65,3 +65,7 @@ D3 in `docs/notes/module6_plan.md`). With 30 questions one question is 3.3 point
 | dev-028 | control | How many circuits hosted a race in 2024? | correct | correct | correct | - |
 | dev-029 | control | How many matches did Mumbai Indians win in 2020? | correct | correct | correct | mumbai+indians=Mumbai Indians |
 | dev-030 | control | 2024 championship mein kitne drivers ne points score kiye? | correct | correct | correct | - |
+
+## Notes on individual questions
+
+- **dev-017**: Definition ambiguity, not a bug: wides are not balls faced by the batter, so 160 deliveries (wides excluded, as the domain note on extras suggests) is a defensible answer to "deliveries to Kohli"; the gold counts every delivery row (163). Both runs with notes name the same bowler (RA Jadeja). Left unchanged (decision 2026-12-06) to avoid further tuning on the dev set.
