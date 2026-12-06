@@ -204,3 +204,23 @@ def test_main_reports_llm_configuration_error(monkeypatch, capsys):
     monkeypatch.setattr(eq, "get_provider", broken)
     assert eq.main(["--sets", "csv"]) == 1
     assert "GROQ_API_KEY" in capsys.readouterr().err
+
+
+def test_load_questions_dev_set_and_main_keeps_purpose(tmp_path, monkeypatch):
+    import pandas as pd
+    qdir, out = tmp_path / "q", tmp_path / "out"
+    write_jsonl(qdir / "module6_dev.jsonl", [{
+        "id": "dev-001", "dataset": "crop", "question": "Total production per crop?", "gold_sql": GOLD_SQL,
+        "gold_answer": [["Rice", 15], ["Wheat", 7]], "answerable": True, "unanswerable_type": None,
+        "difficulty": "medium", "split": "dev", "language": "en", "purpose": "control"}])
+    rows = eq.load_questions(["dev"], "test", qdir)
+    assert [(r["id"], r["question_set"]) for r in rows] == [("dev-001", "dev")]
+    db = duckdb.connect()
+    db.execute("CREATE TABLE crop_production AS SELECT * FROM (VALUES ('Rice', 15.0), ('Wheat', 7.0)) t(crop, production)")
+    monkeypatch.setattr(eq.Datasets, "__call__", lambda self, ds: (db, SCHEMA))
+    monkeypatch.setattr(eq, "generate_sql", lambda question, schema, **kw: GOLD_SQL)
+    monkeypatch.setattr(eq, "get_provider", lambda: FakeProvider("groq"))
+    assert eq.main(["--sets", "dev", "--modes", "validated", "--questions-dir", str(qdir), "--out-dir", str(out)]) == 0
+    [path] = out.glob("questions_validated-groq_dev_test_*.csv")
+    df = pd.read_csv(path)
+    assert df.purpose.tolist() == ["control"] and df.language.tolist() == ["en"] and df.strict.tolist() == [True]

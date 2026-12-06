@@ -47,21 +47,23 @@ from datacopilot.pipeline.runner import SQLAttemptError, answer  # noqa: E402
 from datacopilot.pipeline.sql_generator import generate_sql  # noqa: E402
 from datacopilot.questions import (  # noqa: E402
     DIALECT, PROCESSED_DIR, QUESTIONS_DIR, answers_match, answers_match_relaxed, connect, is_ordered,
-    is_ranking, key_columns, load_heldout, load_question_set, normalize_value,
+    is_ranking, key_columns, load_dev, load_heldout, load_question_set, normalize_value,
 )
 
 DEFAULT_OUT_DIR = ROOT / "data" / "results"
 DEFAULT_REPORT = ROOT / "docs" / "results" / "questions.md"
-SETS = ("csv", "hinglish", "heldout")
+SETS = ("csv", "hinglish", "heldout", "dev")
 MODES = ("validated", "baseline")
 
 
 def load_questions(sets: list[str], split: str, questions_dir: Path = QUESTIONS_DIR) -> list[dict]:
-    """Answerable questions from the chosen sets. `split` (train / test / all) does not apply to heldout."""
+    """Answerable questions from the chosen sets. `split` (train / test / all) does not apply to heldout or dev."""
     rows = []
     for name in sets:
         if name == "heldout":
             rows += [{**r, "question_set": "heldout"} for r in load_heldout(questions_dir) if r["answerable"]]
+        elif name == "dev":  # Module 6 dev set (split "dev"); --split does not apply
+            rows += [{**r, "question_set": "dev"} for r in load_dev(questions_dir)]
         else:
             chosen = None if split == "all" else split
             rows += [{**r, "question_set": name} for r in load_question_set(name, chosen, questions_dir)]
@@ -219,7 +221,8 @@ def main(argv: list[str] | None = None) -> int:
             except requests.ConnectionError:
                 print(f"Could not reach the LLM ({llm}). Is it running? (check .env)", file=sys.stderr)
                 return 1
-            records.append({**rec, "mode": mode, "llm": llm})
+            records.append({**rec, "mode": mode, "llm": llm,
+                            **{k: row[k] for k in ("purpose", "language") if k in row}})
             mark = "OK  " if rec["strict"] else ("ok~ " if rec["relaxed"] else "FAIL")
             note = f" ({rec['error'][:70]})" if rec["error"] else ""
             print(f"[{i}/{len(questions)}] {mark} {rec['id']} {rec['seconds']:.1f}s{note}")
