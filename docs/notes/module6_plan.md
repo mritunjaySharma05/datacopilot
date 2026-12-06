@@ -157,6 +157,12 @@ computed: values, rank, change); UI image size grows (Plotly adds some tens of M
 
 ## Step 3. CSV download of results
 
+**Done 2026-12-06.** The API now returns every row up to 1,000 (it asks the database for 1,001 to
+know whether the result was cut; `truncated` = more rows existed), `ui/csv_export.py` writes UTF-8
+CSV with a BOM, empty cells for NULL and a `'` prefix on formula-like text, and the UI shows a
+Download CSV button for answered results. Checked on Olist: a 99,441-row query returns 1,000 rows
+(`truncated: true`), 108 KB of JSON, 95 KB of CSV.
+
 **Design.** A "Download CSV" button under each answered result (`st.download_button`). The API
 returns all rows the query produced (up to the executor's 1,000-row cap) instead of the first 200;
 the table still scrolls, and a note says when the 1,000-row cap was hit. File name from dataset and

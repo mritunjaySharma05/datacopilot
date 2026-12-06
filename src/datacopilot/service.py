@@ -17,6 +17,7 @@ import pandas as pd
 
 from datacopilot.pipeline.answerability import MODEL_PATH, THRESHOLD, load_model, predict_answerable
 from datacopilot.pipeline.evidence import question_evidence
+from datacopilot.pipeline.executor import MAX_ROWS
 from datacopilot.pipeline.explainer import explain
 from datacopilot.pipeline.features import DatasetContext, build_context
 from datacopilot.pipeline.llm import LLMProvider, describe, get_provider
@@ -26,7 +27,7 @@ from datacopilot.pipeline.sql_generator import generate_sql
 from datacopilot.pipeline.value_lookup import ValueIndex, build_index
 from datacopilot.questions import CSV_GLOB, DATASETS, DIALECT, PROCESSED_DIR, connect
 
-MAX_RESPONSE_ROWS = 200  # rows sent back to the client (the query itself is capped at executor.MAX_ROWS)
+MAX_RESULT_ROWS = MAX_ROWS  # rows returned to the client (and in the CSV); "truncated" means the query had more
 MAX_QUESTION_CHARS = 500
 
 
@@ -136,12 +137,14 @@ def ask(
         result["hints"] = [{"words": list(m.words), "value": m.value, "rows": m.rows} for m in matches]
         try:
             with ds.lock:
+                # one extra row tells whether the result was cut at MAX_RESULT_ROWS
                 sql, df = answer(ds.conn, question, ds.schema, timed_generate, evidence=evidence,
-                                 dialect=ds.dialect)
+                                 dialect=ds.dialect, limit=MAX_RESULT_ROWS + 1)
+            truncated = len(df) > MAX_RESULT_ROWS
+            df = df.head(MAX_RESULT_ROWS)
             result.update(status="answered", sql=sql, columns=[str(c) for c in df.columns],
                           **explain(df, sql, ds.dialect),
-                          rows=_rows(df, MAX_RESPONSE_ROWS), row_count=len(df),
-                          truncated=len(df) > MAX_RESPONSE_ROWS)
+                          rows=_rows(df, MAX_RESULT_ROWS), row_count=len(df), truncated=truncated)
         except SQLAttemptError as err:
             result.update(status="failed", sql=err.sql or None, error=str(err))
     t_end = clock()

@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 from datacopilot.ui import client
 
 APP = str(Path(__file__).resolve().parents[1] / "src" / "datacopilot" / "ui" / "app.py")
-ANSWER = {"request_id": "abc123", "status": "answered", "sql": "SELECT 2 AS n", "columns": ["n"], "rows": [[2]],
+ANSWER = {"request_id": "abc123", "dataset": "crop", "status": "answered", "sql": "SELECT 2 AS n", "columns": ["n"], "rows": [[2]],
           "row_count": 1, "truncated": False, "error": None,
           "gate": {"answerable": True, "p_answerable": 0.9, "threshold": 0.5},
           "timings_ms": {"llm": 1200.0, "total": 1500.0}, "hints": [],
@@ -125,3 +125,36 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     assert len(at.get("plotly_chart")) == 1
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
     assert any("Names matched in the data: kerala → Kerala" in c.value for c in at.caption)
+
+
+
+def test_app_offers_csv_download_of_all_rows(fake_api):
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("How many?").run()
+    at.button[0].click().run()
+    buttons = at.get("download_button")
+    assert len(buttons) == 1 and "Download CSV" in str(buttons[0].proto.label)
+
+
+def test_app_no_download_for_refused_question(monkeypatch):
+    refused = {**ANSWER, "status": "refused", "rows": [], "columns": [], "sql": None, "chart": None, "summary": None,
+               "message": "This question does not look answerable from the crop data (P(answerable) = 0.05)."}
+    monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok", "llm": {"provider": "fake", "model": "m"}})
+    monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
+    monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: refused)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("Delete everything").run()
+    at.button[0].click().run()
+    assert not at.get("download_button") and "not look answerable" in at.info[0].value
+
+
+def test_app_says_when_the_row_cap_was_hit(monkeypatch):
+    capped = {**ANSWER, "rows": [[i] for i in range(1000)], "row_count": 1000, "truncated": True,
+              "chart": {"type": "table", "x": None, "y": None, "orientation": None}, "summary": "1000 rows, 1 columns."}
+    monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok", "llm": {"provider": "fake", "model": "m"}})
+    monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
+    monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: capped)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("List everything").run()
+    at.button[0].click().run()
+    assert any("stopped at 1,000 rows; there are more" in c.value for c in at.caption)

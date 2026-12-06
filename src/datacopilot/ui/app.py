@@ -11,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # allow `streamlit run` from a checkout
 
-from datacopilot.ui import charts, client  # noqa: E402
+from datacopilot.ui import charts, client, csv_export  # noqa: E402
 
 EXAMPLES = {
     "crop": "Which state had the highest total rice production?",
@@ -67,8 +67,12 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
         figure = charts.make_figure(chart, result["columns"], result["rows"])
         if figure is not None:
             st.plotly_chart(figure, theme="streamlit", config={"displaylogo": False})
-        st.caption(f"{result['row_count']} row(s)" + (" (showing the first rows)" if result["truncated"] else ""))
+        st.caption(f"{result['row_count']:,} row(s)"
+                   + (f" (the query stopped at {result['row_count']:,} rows; there are more)" if result["truncated"] else ""))
         st.dataframe(pd.DataFrame(result["rows"], columns=result["columns"]), hide_index=True)
+        if result["rows"]:
+            st.download_button("Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
+                               file_name=csv_export.file_name(result["dataset"]), mime="text/csv")
         if result.get("hints"):
             st.caption("Names matched in the data: " + "; ".join(
                 f"{' '.join(h['words'])} → {h['value']}" for h in result["hints"]))

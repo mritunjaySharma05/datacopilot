@@ -52,8 +52,11 @@ After a few seconds you see:
    chart for a category with a number (up to 30 categories), a line chart for values over years,
    seasons or months, a scatter plot for two numbers. Other results are shown as a table only.
    Hover over a bar or point to see its exact value.
-3. **The result table** with the row count. At most 200 rows are shown (the query itself stops at
-   1,000 rows).
+3. **The result table** with the row count, and a **Download CSV** button for the whole table.
+   Results stop at 1,000 rows; if the query had more, the row count line says so ("the query stopped
+   at 1,000 rows; there are more"), so ask a narrower question for the rest. The CSV opens in Excel
+   with Hinglish and accented names intact; text cells that start with `=`, `+`, `-` or `@` get a
+   leading `'` so a spreadsheet does not run them as formulas.
 4. **"Names matched in the data"** when the question names a player, team or place: how a word was
    matched to the exact stored value, e.g. "kohli → V Kohli" (the data stores initials).
 5. **The SQL** that produced the table. Every number comes from running this query on the data;

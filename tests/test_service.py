@@ -87,9 +87,16 @@ def test_ask_never_runs_write_sql(store, tmp_path):
 
 
 def test_ask_truncates_rows_sent_back(store, monkeypatch):
-    monkeypatch.setattr(service, "MAX_RESPONSE_ROWS", 2)
+    monkeypatch.setattr(service, "MAX_RESULT_ROWS", 2)
     r = service.ask(store, "crop", "List all rows", BUNDLE, FakeProvider(["SELECT * FROM crop_production"]))
-    assert r["row_count"] == 3 and len(r["rows"]) == 2 and r["truncated"]
+    # the query had 3 rows; 2 are returned and the cut is reported
+    assert r["row_count"] == 2 and len(r["rows"]) == 2 and r["truncated"]
+
+
+def test_all_rows_returned_up_to_the_cap(store, monkeypatch):
+    monkeypatch.setattr(service, "MAX_RESULT_ROWS", 3)
+    r = service.ask(store, "crop", "List all rows", BUNDLE, FakeProvider(["SELECT * FROM crop_production"]))
+    assert r["row_count"] == 3 and len(r["rows"]) == 3 and not r["truncated"]
 
 
 @pytest.mark.parametrize("question", ["   ", "x" * 501])
