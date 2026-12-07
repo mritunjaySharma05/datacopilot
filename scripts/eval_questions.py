@@ -227,6 +227,9 @@ def main(argv: list[str] | None = None) -> int:
     for mode in args.modes:
         print(f"Mode: {mode} | sets: {', '.join(args.sets)} | split: {args.split} | questions: {len(questions)}")
         records = []
+        out = args.out_dir / f"questions_{mode}{suffix}_{label}_{stamp}.csv"
+        partial = out.with_name(out.stem + "_partial.csv")
+        out.parent.mkdir(parents=True, exist_ok=True)
         for i, row in enumerate(questions, 1):
             conn, schema = datasets(row["dataset"])
             try:
@@ -235,8 +238,9 @@ def main(argv: list[str] | None = None) -> int:
                     datasets.index(row["dataset"]) if args.evidence == "notes+lookup" else None, args.evidence)
                 rec = evaluate_question(row, conn, schema, use_validator=mode == "validated", generate=generate,
                                         evidence=evidence)
-            except requests.ConnectionError:
-                print(f"Could not reach the LLM ({llm}). Is it running? (check .env)", file=sys.stderr)
+            except (requests.ConnectionError, requests.Timeout):
+                print(f"Could not reach the LLM ({llm}) after retries; {len(records)} results kept in {partial}",
+                      file=sys.stderr)
                 return 1
             records.append({**rec, "mode": mode, "llm": llm, "evidence_mode": args.evidence,
                             "name_hints": "; ".join(f"{'+'.join(m.words)}={m.value}" for m in matches),
@@ -244,12 +248,13 @@ def main(argv: list[str] | None = None) -> int:
             mark = "OK  " if rec["strict"] else ("ok~ " if rec["relaxed"] else "FAIL")
             note = f" ({rec['error'][:70]})" if rec["error"] else ""
             print(f"[{i}/{len(questions)}] {mark} {rec['id']} {rec['seconds']:.1f}s{note}")
+            pd.DataFrame(records).to_csv(partial, index=False)  # progress survives a crash
         df = pd.DataFrame(records)
-        out = args.out_dir / f"questions_{mode}{suffix}_{label}_{stamp}.csv"
-        out.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(out, index=False)
+        partial.unlink(missing_ok=True)
         print(f"{mode}: strict {df.strict.mean():.1%}, relaxed {df.relaxed.mean():.1%} | saved {out} "
-              f"| rate-limit waits so far {provider.waits} ({provider.waited_s:.0f} s)\n")
+              f"| waits so far {provider.waits} ({provider.waited_s:.0f} s), "
+              f"timeouts / dropped calls retried {provider.transient_retries}\n")
         all_records += records
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

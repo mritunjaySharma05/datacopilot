@@ -251,3 +251,43 @@ def test_main_evidence_mode_names_file_and_records_hints(tmp_path, monkeypatch):
     df = pd.read_csv(path)
     assert df.evidence_mode.tolist() == ["notes+lookup"] and df.name_hints.tolist() == ["rice=Rice"]
     assert "'rice' -> 'Rice'" in seen["evidence"]
+
+
+
+def test_main_keeps_partial_results_when_the_llm_stays_unreachable(tmp_path, monkeypatch, capsys):
+    import pandas as pd
+    import requests
+    qdir, out = tmp_path / "q", tmp_path / "out"
+    rows = [{"id": f"dev-00{i}", "dataset": "crop", "question": f"Total production per crop {i}?", "gold_sql": GOLD_SQL,
+             "gold_answer": [["Rice", 15], ["Wheat", 7]], "answerable": True, "unanswerable_type": None,
+             "difficulty": "medium", "split": "dev", "language": "en", "purpose": "control"} for i in (1, 2, 3)]
+    write_jsonl(qdir / "module6_dev.jsonl", rows)
+    db = duckdb.connect()
+    db.execute("CREATE TABLE crop_production AS SELECT * FROM (VALUES ('Rice', 15.0), ('Wheat', 7.0)) t(crop, production)")
+    monkeypatch.setattr(eq.Datasets, "__call__", lambda self, ds: (db, SCHEMA))
+
+    def generate(question, schema, **kw):
+        if "2?" in question:
+            raise requests.Timeout("read timed out")
+        return GOLD_SQL
+    monkeypatch.setattr(eq, "generate_sql", generate)
+    monkeypatch.setattr(eq, "get_provider", lambda: FakeProvider("groq"))
+    assert eq.main(["--sets", "dev", "--modes", "validated", "--questions-dir", str(qdir), "--out-dir", str(out)]) == 1
+    [partial] = out.glob("*_partial.csv")
+    assert pd.read_csv(partial).id.tolist() == ["dev-001"] and "results kept" in capsys.readouterr().err
+    assert not [p for p in out.glob("*.csv") if not p.name.endswith("_partial.csv")]
+
+
+def test_main_removes_partial_file_after_a_complete_run(tmp_path, monkeypatch):
+    qdir, out = tmp_path / "q", tmp_path / "out"
+    write_jsonl(qdir / "module6_dev.jsonl", [{
+        "id": "dev-001", "dataset": "crop", "question": "Total production per crop?", "gold_sql": GOLD_SQL,
+        "gold_answer": [["Rice", 15], ["Wheat", 7]], "answerable": True, "unanswerable_type": None,
+        "difficulty": "medium", "split": "dev", "language": "en", "purpose": "control"}])
+    db = duckdb.connect()
+    db.execute("CREATE TABLE crop_production AS SELECT * FROM (VALUES ('Rice', 15.0), ('Wheat', 7.0)) t(crop, production)")
+    monkeypatch.setattr(eq.Datasets, "__call__", lambda self, ds: (db, SCHEMA))
+    monkeypatch.setattr(eq, "generate_sql", lambda question, schema, **kw: GOLD_SQL)
+    monkeypatch.setattr(eq, "get_provider", lambda: FakeProvider("groq"))
+    assert eq.main(["--sets", "dev", "--modes", "validated", "--questions-dir", str(qdir), "--out-dir", str(out)]) == 0
+    assert [p.name.endswith("_partial.csv") for p in out.glob("*.csv")] == [False]

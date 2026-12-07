@@ -103,20 +103,26 @@ class GroqProvider:
 
 @dataclass
 class RateLimitRetry:
-    """Wrap a provider for batch runs (evaluations): on HTTP 429 wait, then retry the same prompt.
+    """Wrap a provider for batch runs (evaluations): wait and retry instead of crashing the run.
 
-    The wait is the provider's Retry-After (at least `min_wait_s`), growing with each attempt
-    and capped at `max_wait_s`. After `max_attempts` the LLMRateLimitError is raised. Not used
-    by the API, which returns 429 to the user instead of making them wait.
+    - HTTP 429: wait the provider's Retry-After (at least `min_wait_s`), growing with each attempt and
+      capped at `max_wait_s`; give up after `max_attempts`.
+    - A hung or dropped call (requests Timeout / ConnectionError, e.g. after the machine slept): wait
+      `transient_wait_s` x attempt and retry, up to `max_transient` times in a row.
+    Each call has its own request timeout (the provider's `timeout_s`). Not used by the API, which
+    returns 429 / 503 to the user instead of making them wait.
     """
 
     inner: LLMProvider
     max_attempts: int = 12
     min_wait_s: float = 5.0
     max_wait_s: float = 300.0
+    max_transient: int = 4
+    transient_wait_s: float = 10.0
     sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
     waits: int = field(default=0, init=False)
     waited_s: float = field(default=0.0, init=False)
+    transient_retries: int = field(default=0, init=False)
 
     @property
     def name(self) -> str:
@@ -126,18 +132,27 @@ class RateLimitRetry:
     def model(self) -> str:
         return self.inner.model
 
+    def _wait(self, seconds: float) -> None:
+        self.waits += 1
+        self.waited_s += seconds
+        self.sleep(seconds)
+
     def complete(self, prompt: str) -> str:
-        for attempt in range(1, self.max_attempts + 1):
+        rate_attempt = transient_attempt = 0
+        while True:
             try:
                 return self.inner.complete(prompt)
             except LLMRateLimitError as err:
-                if attempt == self.max_attempts:
+                rate_attempt += 1
+                if rate_attempt >= self.max_attempts:
                     raise
-                wait = min(max(err.retry_after_s or 0.0, self.min_wait_s) * attempt, self.max_wait_s)
-                self.waits += 1
-                self.waited_s += wait
-                self.sleep(wait)
-        raise AssertionError("unreachable")
+                self._wait(min(max(err.retry_after_s or 0.0, self.min_wait_s) * rate_attempt, self.max_wait_s))
+            except (requests.Timeout, requests.ConnectionError):
+                transient_attempt += 1
+                if transient_attempt > self.max_transient:
+                    raise
+                self.transient_retries += 1
+                self._wait(self.transient_wait_s * transient_attempt)
 
 
 def _float_or_none(value: str | None) -> float | None:

@@ -143,3 +143,53 @@ def test_rate_limit_retry_passes_other_errors_through():
             raise LLMError("bad key")
     with pytest.raises(LLMError, match="bad key"):
         RateLimitRetry(Down(), sleep=lambda s: None).complete("p")
+
+
+
+class Hangs:
+    """Times out `fail` times, then answers."""
+
+    name, model = "groq", "m"
+
+    def __init__(self, fail, error=requests.Timeout):
+        self.fail, self.error, self.calls = fail, error, 0
+
+    def complete(self, prompt):
+        self.calls += 1
+        if self.calls <= self.fail:
+            raise self.error("read timed out")
+        return "SELECT 1"
+
+
+@pytest.mark.parametrize("error", [requests.Timeout, requests.ConnectionError])
+def test_batch_retry_survives_hung_or_dropped_calls(error):
+    from datacopilot.pipeline.llm import RateLimitRetry
+    slept = []
+    r = RateLimitRetry(Hangs(2, error), transient_wait_s=10, sleep=slept.append)
+    assert r.complete("p") == "SELECT 1" and slept == [10, 20] and r.transient_retries == 2
+
+
+def test_batch_retry_gives_up_after_max_transient():
+    from datacopilot.pipeline.llm import RateLimitRetry
+    r = RateLimitRetry(Hangs(99), max_transient=2, sleep=lambda s: None)
+    with pytest.raises(requests.Timeout):
+        r.complete("p")
+    assert r.inner.calls == 3
+
+
+def test_batch_retry_handles_rate_limit_then_timeout():
+    from datacopilot.pipeline.llm import RateLimitRetry
+
+    class Mixed:
+        name, model = "groq", "m"
+        calls = 0
+
+        def complete(self, prompt):
+            Mixed.calls += 1
+            if Mixed.calls == 1:
+                raise LLMRateLimitError("429", 2.0)
+            if Mixed.calls == 2:
+                raise requests.Timeout("hung")
+            return "ok"
+    slept = []
+    assert RateLimitRetry(Mixed(), sleep=slept.append).complete("p") == "ok" and slept == [5.0, 10.0]
