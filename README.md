@@ -60,6 +60,8 @@ More: [report (PDF)](docs/reports/DataCopilot_Module4_Submission.pdf) · [one-pa
 
 Module 5: Docker + AWS (Sydney), HTTPS with login, CloudWatch logging. [Architecture](docs/deployment/ARCHITECTURE.md) · [Deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md) · [User guide](docs/deployment/USER_GUIDE.md) · [Module 5 report (PDF)](docs/reports/DataCopilot_Module5_Submission.pdf)
 
+Module 6 (integration): [integration report](docs/results/integration.md) · [demo checklist](docs/demo/DEMO_CHECKLIST.md)
+
 ## Project structure
 
 ```

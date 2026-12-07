@@ -109,7 +109,9 @@ aws ssm start-session --target <instance-id>                  # shell on the ser
 ```
 
 `deploy.sh` is idempotent: run it again after a code change (new image tag), a new Groq key or
-password in `.env`, or a data change.
+password in `.env`, or a data change. It keeps the running instance's Amazon Linux image (AMI), so a
+deploy never replaces the server; `UPDATE_AMI=1 infra/deploy.sh` moves to the latest image on purpose
+(this replaces the instance: new disk, new certificate, about 5 extra minutes).
 
 ## 6. Validation after a deploy
 
@@ -153,11 +155,13 @@ python scripts/e2e_check.py --target cloud --disruptive   # also stops and resta
 |---|---|---|
 | `ERROR: set KEY in .env` | Missing `.env` value | Fill the key (section 3) |
 | `data/processed/... missing` | No local data | Rebuild it or `aws s3 sync` it back (section 2) |
-| `ExpiredToken` / `Unable to locate credentials` | AWS sign-in expired | `aws login` again |
+| `AWS sign-in missing or expired: run 'aws login'` (any `infra/` script) | AWS sign-in expired | `aws login` again; the scripts check this first, so an expired session is never reported as "not deployed" |
 | Stack `ROLLBACK_COMPLETE` after a failed first deploy | A resource failed to create | `aws cloudformation describe-stack-events --stack-name datacopilot`; fix the cause and run `deploy.sh` again (it deletes the rolled-back stack first) |
 | `deploy.sh` waits and ends with "did not answer with the login prompt" | Hostname not pointing at the IP, certificate not issued yet, or the app still starting | `nslookup <hostname>` (should be the Elastic IP); `aws logs tail /datacopilot/caddy`; on the server `journalctl -u datacopilot` (the start script retries every 30 s) |
 | `DuckDNS update failed` | Wrong `DUCKDNS_TOKEN` or subdomain | Check both on duckdns.org; or set the IP there by hand |
 | Certificate errors after several delete/redeploy cycles | Let's Encrypt allows 5 certificates per hostname per week | Wait, or use `infra/stop.sh` / `start.sh` instead of delete/redeploy (the certificate is kept on the disk) |
+| The instance id changed after a deploy | Before 2026-12-06 the template resolved the newest AMI on every deploy, so a new Amazon Linux release replaced the instance | Fixed: `deploy.sh` pins the running AMI; only `UPDATE_AMI=1` replaces the instance |
+| `e2e_check.py` local: "the gate refused the test question" | A changed test question; the gate scores the whole text | Keep `MARKED` questions constant (see `docs/results/integration.md`) |
 | UI: "HTTP 429: Groq rate limit reached ... Try again in N s" | Groq free plan: 8,000 tokens/minute | Wait the given seconds and ask again |
 | UI: "HTTP 503: Groq rejected the request ... check GROQ_API_KEY" (alarm email) | Key revoked or wrong | Put a new key in `.env`, run `deploy.sh` |
 | UI: "Cannot reach the API" | `api` container down or restarting | `sudo docker ps` / `docker logs datacopilot-api-1` on the server; `sudo systemctl restart datacopilot` |

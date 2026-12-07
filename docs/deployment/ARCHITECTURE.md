@@ -1,7 +1,9 @@
 # DataCopilot deployment architecture
 
-Module 5. DataCopilot runs on AWS in **Sydney (`ap-southeast-2`)** as three containers on one
-EC2 instance, created and deleted with one command each (`infra/`). How to deploy:
+Module 5, updated for Module 6 (2026-12-06: `/api/*` route behind the login, domain notes and name
+lookup before the LLM, explainer with charts and summaries, CSV export, pinned AMI). DataCopilot runs
+on AWS in **Sydney (`ap-southeast-2`)** as three containers on one EC2 instance, created and deleted
+with one command each (`infra/`). How to deploy:
 [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). How to use it: [USER_GUIDE.md](USER_GUIDE.md).
 Background and decisions: `docs/notes/module5_plan.md`, `docs/notes/module5_aws_plan.md`.
 
@@ -31,15 +33,18 @@ deleted in one step.
 ```mermaid
 flowchart LR
     user["Browser"] -->|"HTTPS 443 (HTTP 80 redirects)"| eip["Elastic IP<br/>datacopilot.duckdns.org"]
+    e2e["scripts/e2e_check.py<br/>--target cloud"] -->|"HTTPS /api/* + login"| eip
 
     subgraph aws["AWS ap-southeast-2 (Sydney)"]
-        subgraph ec2["EC2 t3.small · Amazon Linux 2023 · security group: 80, 443 only"]
-            caddy["caddy<br/>TLS (Let's Encrypt) + basic auth"]
-            ui["ui<br/>Streamlit :8501"]
-            api["api<br/>FastAPI :8000<br/>gate · validator · executor"]
+        subgraph ec2["EC2 t3.small · Amazon Linux 2023 (AMI pinned) · security group: 80, 443 only"]
+            caddy["caddy<br/>TLS (Let's Encrypt) + basic auth<br/>on every path"]
+            ui["ui<br/>Streamlit :8501<br/>chart · summary · table · CSV"]
+            api["api<br/>FastAPI :8000<br/>gate · notes + name lookup ·<br/>validator · executor · explainer"]
             data[("/opt/datacopilot/data<br/>read-only mount")]
             run[("/run/datacopilot<br/>tmpfs: secrets")]
-            caddy --> ui --> api
+            caddy -->|"/ (UI)"| ui
+            caddy -->|"/api/* (prefix stripped)"| api
+            ui -->|"http://api:8000"| api
             api --> data
         end
         eip --> caddy
@@ -58,13 +63,13 @@ flowchart LR
         budget --> sns2["email"]
     end
 
-    api -->|"HTTPS: prompt with schema"| groq["Groq API<br/>openai/gpt-oss-120b"]
+    api -->|"HTTPS: prompt with schema,<br/>domain notes, exact names"| groq["Groq API<br/>openai/gpt-oss-120b"]
     dns["DuckDNS"] -.->|"A record to Elastic IP"| eip
 ```
 
 | Resource | Purpose | Main settings |
 |---|---|---|
-| EC2 instance `datacopilot` | Runs `caddy`, `ui`, `api` with Docker Compose | `t3.small`, Amazon Linux 2023 x86_64, 16 GB gp3 encrypted, 2 GB swap, IMDSv2 only, no key pair |
+| EC2 instance `datacopilot` | Runs `caddy`, `ui`, `api` with Docker Compose | `t3.small`, Amazon Linux 2023 x86_64 (AMI pinned by `deploy.sh`; `UPDATE_AMI=1` to move on), 16 GB gp3 encrypted, 2 GB swap, IMDSv2 only, no key pair |
 | Elastic IP | Fixed public address for the hostname | Billed also while the instance is stopped |
 | Security group `datacopilot-web` | Firewall | Inbound TCP 80 and 443 only; no SSH |
 | ECR repositories `datacopilot/api`, `datacopilot/ui` | Container images (`linux/amd64`, tagged with the git commit) | Private, scan on push, keep last 3 images, removed with the stack |
@@ -80,8 +85,11 @@ flowchart LR
 
 - **Public entry:** only Caddy publishes ports (80 and 443) on the Elastic IP. Port 80 serves the
   Let's Encrypt HTTP-01 challenge and redirects everything else to HTTPS.
-- **Internal:** `ui` and `api` are reachable only on the Docker Compose network (`ui` calls
-  `http://api:8000`); ports 8000 and 8501 are not published and are closed from the internet.
+- **Routes through Caddy (all behind the same login):** `/` to the Streamlit UI; `/api/*` to the
+  FastAPI backend with the prefix stripped (`/api/health` -> `/health`), used by the end-to-end check
+  (Module 6, decision D2).
+- **Internal:** ports 8000 and 8501 are not published and are closed from the internet; `ui` calls
+  `http://api:8000` on the Docker Compose network.
 - **Outbound:** the instance reaches ECR, S3, SSM, CloudWatch (AWS endpoints), the Groq API, Let's
   Encrypt, Docker Hub (Caddy image) and GitHub (Docker Compose plugin download at first boot).
 - **Admin access:** AWS Systems Manager Session Manager (`aws ssm start-session`), no SSH port and no
@@ -109,7 +117,7 @@ deployment.
 | Area | Control |
 |---|---|
 | Data safety | The LLM only writes SQL. The validator (sqlglot) allows a single read-only `SELECT`; the executor checks again and SQLite is opened read-only. Write requests ("delete ...") are refused by the gate or rejected by the validator |
-| Access | HTTPS only (HTTP redirects), HSTS header; one shared login with HTTP basic auth (bcrypt hash; the password itself is never uploaded) |
+| Access | HTTPS only (HTTP redirects), HSTS header; one shared login with HTTP basic auth on every path, UI and `/api/*` alike (bcrypt hash; the password itself is never uploaded). Checked by `e2e_check.py`: no login and a wrong password get 401 on both |
 | Secrets | Groq key and login hash in SSM SecureString; read at start into tmpfs; never echoed by the scripts; the log formatter redacts secret-looking values as a second line of defence |
 | IAM | Instance role allows only: list/read the bucket's `data/` and `config/`, read `parameter/datacopilot/*`, pull the two ECR repositories, write the three log groups, and the minimal Session Manager actions. The managed `AmazonSSMManagedInstanceCore` policy is not used because it can read every parameter in the account |
 | Instance | No SSH port or key; IMDSv2 required with hop limit 1 (containers cannot fetch instance credentials); encrypted disk; containers run as a non-root user (`api`, `ui`) |
@@ -124,15 +132,17 @@ deployment.
 flowchart TD
     A["User question + dataset<br/>(Streamlit UI)"] --> B["POST /ask (FastAPI)"]
     B --> C{"Answerability gate<br/>XGBoost on 23 features<br/>P(answerable) >= 0.5?"}
-    C -->|"no"| R["status: refused<br/>no SQL generated"]
-    C -->|"yes"| D["LLM writes SQL<br/>(Groq, temperature 0,<br/>schema + rules in the prompt)"]
+    C -->|"no"| R["status: refused<br/>no SQL generated, LLM not called"]
+    C -->|"yes"| N["Prompt evidence<br/>domain notes (e.g. IPL final)<br/>+ exact values for names<br/>('kohli' -> 'V Kohli')"]
+    N --> D["LLM writes SQL<br/>(Groq, temperature 0,<br/>schema + rules + evidence)"]
     D --> E{"Validator<br/>one read-only SELECT?<br/>tables and columns exist?"}
-    E -->|"ok"| F["Read-only executor<br/>DuckDB / SQLite, max 1,000 rows"]
+    E -->|"ok"| F["Read-only executor<br/>DuckDB / SQLite, up to 1,000 rows<br/>(1,001 fetched to detect more)"]
     E -->|"rejected"| G{"First attempt?"}
     F -->|"database error"| G
     G -->|"yes: retry once with the error message"| D
     G -->|"no"| X["status: failed<br/>(SQL and error shown)"]
-    F -->|"rows"| Y["status: answered<br/>table + SQL (first 200 rows)"]
+    F -->|"rows"| H["Explainer<br/>chart type from result shape;<br/>summary numbers computed<br/>from the rows, not by the LLM"]
+    H --> Y["status: answered<br/>chart or big number, summary,<br/>table + CSV, SQL, names used"]
     R --> L["One JSON log line:<br/>question, gate decision, SQL,<br/>status, row count, timings"]
     X --> L
     Y --> L
@@ -140,7 +150,8 @@ flowchart TD
 ```
 
 If Groq's rate limit is hit, the API returns HTTP 429 with a `Retry-After` time and the UI shows
-"try again in N s"; the LLM errors (bad key, unreachable) return 503 and trigger the alarm.
+"try again in N s"; LLM errors return 503 (bad key, unreachable) or 502 (provider error) and trigger
+the alarm. All paths are exercised by `scripts/e2e_check.py` (`docs/results/integration.md`).
 
 ## 7. Scalability
 
