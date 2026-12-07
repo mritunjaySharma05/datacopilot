@@ -64,3 +64,19 @@ def test_main_picks_rescored_ollama_and_groq_runs(tmp_path):
     out = tmp_path / "r.md"
     assert cp.main(["--results-dir", str(tmp_path), "--out", str(out)]) == 0
     assert "_rescored.csv" in out.read_text() and "validated-groq" in out.read_text()
+
+
+def test_report_states_what_differs():
+    paired = cp.pair(OLLAMA, GROQ)
+    assert "only the LLM differs" in cp.report(paired, "Ollama", "Groq", "o.csv", "g.csv")
+    text = cp.report(paired, "A", "B", "o.csv", "g.csv", about="Same LLM; the prompt adds notes.")
+    assert "Same LLM; the prompt adds notes." in text and "only the LLM differs" not in text
+
+
+def test_main_passes_about(tmp_path):
+    ref, cand = tmp_path / "r.csv", tmp_path / "c.csv"
+    OLLAMA.to_csv(ref, index=False)
+    GROQ.to_csv(cand, index=False)
+    out = tmp_path / "r.md"
+    assert cp.main(["--runs", str(ref), str(cand), "--out", str(out), "--about", "Post-freeze check."]) == 0
+    assert "Post-freeze check." in out.read_text()
