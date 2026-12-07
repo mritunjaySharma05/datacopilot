@@ -55,7 +55,9 @@ After a few seconds you see:
    seasons or months, a scatter plot for two numbers. Other results are shown as a table only.
    Hover over a bar or point to see its exact value.
 3. **The result table** (numbers with thousands separators, as in the summary; years and ids as
-   stored) with the row count, and a **Download CSV** button for the whole table.
+   stored; one rule per column in the table, the summary and the big number: 2 decimals for every
+   value when some value has a fraction, such as averages, and whole numbers otherwise and for large
+   values of 100,000 or more, such as production totals; the CSV keeps the exact values) with the row count, and a **Download CSV** button for the whole table.
    Results stop at 1,000 rows; if the query had more, the row count line says so ("the query stopped
    at 1,000 rows; there are more"), so ask a narrower question for the rest. The CSV opens in Excel
    with Hinglish and accented names intact; text cells that start with `=`, `+`, `-` or `@` get a

@@ -19,6 +19,9 @@ A "share of the total" is only stated for SUM / COUNT(*) columns (from the SQL),
 (an item can be counted in several groups), averages,
 maxima or minima, only when every value is non-negative, and only when the query has no LIMIT
 (so the rows are the whole set, not a top-N).
+
+Numbers in a summary follow one rule per column (datacopilot.numfmt): 2 decimals for every value when
+some value has a fractional part that matters, whole numbers otherwise and for large columns (>= 100,000).
 """
 import decimal
 import math
@@ -27,6 +30,8 @@ import re
 import pandas as pd
 import sqlglot
 from sqlglot import exp
+
+from datacopilot.numfmt import column_formatter
 
 MAX_BAR_ROWS = 30
 LONG_LABEL = 12
@@ -172,14 +177,15 @@ def _bar_summary(df: pd.DataFrame, key: str, value: str, kind: str | None, compl
     data = df[[key, value]].dropna()
     top, bottom = _extremes(data, key, value)
     hi, lo = data[value].max(), data[value].min()
+    num = column_formatter(data[value])
     verb = "share the highest" if len(top) > 1 else "has the highest"
-    text = f"{_names(top)} {verb} {label(value)} ({fmt(hi)})"
+    text = f"{_names(top)} {verb} {label(value)} ({num(hi)})"
     if len(data) > 1 and lo != hi:
-        text += f"; {_names(bottom)} {'share' if len(bottom) > 1 else 'has'} the lowest ({fmt(lo)})"
+        text += f"; {_names(bottom)} {'share' if len(bottom) > 1 else 'has'} the lowest ({num(lo)})"
     text += f", across {len(data)} rows."
     total = data[value].sum()
     if complete and kind in ("sum", "count") and (data[value] >= 0).all() and total > 0 and len(top) == 1:
-        text += f" {top[0]} is {100 * hi / total:.1f}% of the total ({fmt(total)})."
+        text += f" {top[0]} is {100 * hi / total:.1f}% of the total ({num(total)})."
     return text
 
 
@@ -189,18 +195,20 @@ def _line_summary(df: pd.DataFrame, x: str, y: str) -> str:
     data = data.sort_values("_order")
     x0, x1 = data[x].iloc[0], data[x].iloc[-1]   # read columns separately so ints stay ints
     y0, y1 = data[y].iloc[0], data[y].iloc[-1]
-    text = f"{label(y)} went from {fmt(y0)} in {fmt_key(x0)} to {fmt(y1)} in {fmt_key(x1)}"
+    num = column_formatter(data[y])
+    text = f"{label(y)} went from {num(y0)} in {fmt_key(x0)} to {num(y1)} in {fmt_key(x1)}"
     if y0 != 0:
         text += f" ({100 * (y1 - y0) / abs(y0):+.1f}%)"
     top, bottom = _extremes(data, x, y)
-    text += f"; highest {fmt(data[y].max())} in {_names(top)}, lowest {fmt(data[y].min())} in {_names(bottom)}."
+    text += f"; highest {num(data[y].max())} in {_names(top)}, lowest {num(data[y].min())} in {_names(bottom)}."
     return text[0].upper() + text[1:]
 
 
 def _scatter_summary(df: pd.DataFrame, x: str, y: str) -> str:
     data = df[[x, y]].dropna()
-    return (f"{len(data)} points; {label(x)} from {fmt(data[x].min())} to {fmt(data[x].max())}, "
-            f"{label(y)} from {fmt(data[y].min())} to {fmt(data[y].max())}.")
+    nx, ny = column_formatter(data[x]), column_formatter(data[y])
+    return (f"{len(data)} points; {label(x)} from {nx(data[x].min())} to {nx(data[x].max())}, "
+            f"{label(y)} from {ny(data[y].min())} to {ny(data[y].max())}.")
 
 
 def explain(df: pd.DataFrame, sql: str | None = None, dialect: str = "duckdb", truncated: bool = False) -> dict:
@@ -224,10 +232,10 @@ def _explain(df: pd.DataFrame, sql: str | None, dialect: str) -> dict:
         return {"chart": {**chart, "type": "none"}, "summary": "No rows matched the question."}
     if n_rows == 1 and len(cols) == 1:
         v = df.iloc[0, 0]
-        shown = "no value (NULL)" if v is None or (isinstance(v, float) and math.isnan(v)) else fmt(v)
+        shown = "no value (NULL)" if v is None or (isinstance(v, float) and math.isnan(v)) else column_formatter([v])(v)
         return {"chart": {**chart, "type": "metric", "y": cols[0]}, "summary": f"{label(cols[0])}: {shown}."}
     if n_rows == 1:
-        parts = [f"{label(c)} {fmt(df.iloc[0][c])}" for c in cols[:4]]
+        parts = [f"{label(c)} {column_formatter(df[c])(df.iloc[0][c])}" for c in cols[:4]]
         return {"chart": chart, "summary": "Result: " + "; ".join(parts) + "."}
 
     numeric = [c for c in cols if _is_numeric(df[c]) and df[c].notna().any()]

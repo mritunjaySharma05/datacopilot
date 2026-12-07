@@ -154,3 +154,18 @@ def test_truncated_result_summary_says_so_first():
     assert out["summary"].startswith("First 3 rows shown; the query returned more. Orders went from 4")
     assert not explain(df(month=["2017-01", "2017-02"], orders=[4, 5]))["summary"].startswith("First")
     assert explain(df(a=[]), truncated=True)["summary"] == "No rows matched the question."
+
+
+def test_line_summary_uses_one_rule_for_large_fractional_column():
+    df = pd.DataFrame({"crop_year": range(2005, 2015),
+                       "total_production": [67305067.69999999, 77294678.3, 77599127.9, 80000000.0, 85000000.0,
+                                            93043112.0, 90000000.0, 70000000.0, 60000000.0, 42048966.1]})
+    s = explain(df)["summary"]
+    assert "67,305,068 in 2005" in s and "42,048,966 in 2014" in s and "93,043,112 in 2010" in s
+    assert ".70" not in s and ".10" not in s
+
+
+def test_bar_summary_shows_two_decimals_for_every_value_when_one_is_fractional():
+    df = pd.DataFrame({"state": ["A", "B", "C"], "avg_yield": [3.0, 2.5, 1.0]})
+    s = explain(df, "SELECT state, AVG(y) AS avg_yield FROM t GROUP BY state")["summary"]
+    assert "(3.00)" in s and "(1.00)" in s

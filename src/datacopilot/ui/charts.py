@@ -6,6 +6,8 @@ this module only draws it. One validated series colour, thin recessive grid, hov
 import pandas as pd
 import plotly.graph_objects as go
 
+from datacopilot.numfmt import column_formatter
+
 SERIES = "#2a78d6"   # categorical slot 1 (validated palette), readable on light and dark surfaces
 GRID = "rgba(128, 128, 128, 0.18)"
 HEIGHT = 380
@@ -16,14 +18,10 @@ def label(column: str | None) -> str:
 
 
 def fmt(value) -> str:
-    """Display value for a metric tile: thousands separators, at most 2 decimals."""
+    """Display value for a metric tile, by the same rule as the summary (datacopilot.numfmt)."""
     if value is None:
         return "-"
-    if isinstance(value, bool):
-        return str(value)
-    if isinstance(value, (int, float)):
-        return f"{int(value):,}" if float(value).is_integer() else f"{value:,.2f}"
-    return str(value)
+    return column_formatter([value])(value)
 
 
 def frame(columns: list[str], rows: list[list]) -> pd.DataFrame:

@@ -41,8 +41,9 @@ CMD ["uvicorn", "datacopilot.api.main:app", "--host", "0.0.0.0", "--port", "8000
 FROM base AS ui
 COPY docker/requirements-ui.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
-# The UI needs only its own package (no pipeline code in this image).
+# The UI needs only its own package and the shared number format (no pipeline code in this image).
 COPY --chown=app:app src/datacopilot/__init__.py /app/src/datacopilot/__init__.py
+COPY --chown=app:app src/datacopilot/numfmt.py /app/src/datacopilot/numfmt.py
 COPY --chown=app:app src/datacopilot/ui/ /app/src/datacopilot/ui/
 ENV API_URL=http://api:8000
 USER app
