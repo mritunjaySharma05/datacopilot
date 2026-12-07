@@ -1,7 +1,8 @@
-# Handoff: DataCopilot, state as of 2026-11-18 (section 1b and module status updated 2026-11-24)
+# Handoff: DataCopilot, state as of 2026-11-18 (section 1b updated 2026-11-24; module status, section 8 and Module 6 errors updated 2026-12-07)
 
 For a fresh Claude Code session on a new machine (MacBook M2, 16 GB). Read this first,
 then `README.md`, `data/questions/README.md` and `data/features/README.md`.
+**Current state: Module 6 done except the demo recording; see section 8.**
 
 Repo: https://github.com/mritunjaySharma05/datacopilot (branch `main`, 44 commits,
 233 tests passing on Windows / Python 3.13.2).
@@ -155,7 +156,8 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
 | 3. Data collection, cleaning, EDA, question sets, features | Submitted (report: `docs/reports/DataCopilot_Module3_Submission.pdf`, committed 2026-11-12) |
 | 4. Answerability classifier + baseline vs validated experiments | Submitted (`docs/reports/DataCopilot_Module4_Submission.pdf`) |
 | 5. Docker + AWS deployment, login, logging | **Done** (report: `docs/reports/DataCopilot_Module5_Submission.pdf`; 2026-11-24): app in Docker, Groq provider, JSON logs done; AWS deployment via `infra/` (section 1b); plan `docs/notes/module5_plan.md`, `docs/notes/module5_aws_plan.md` |
-| 6-8 | Not started (Module 6 notes: `docs/notes/module6_plan.md`) |
+| 6. End-to-end integration, charts, auto insights | **Done except the demo recording** (2026-12-07): see section 8 |
+| 7-8 | Not started |
 
 ### What exists (by area)
 
@@ -178,7 +180,7 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
 - `answerability.py`: grouped-CV model search (logreg / RF / XGBoost), `evaluate`,
   `save_model` / `load_model`, `predict_answerable`. Model in `models/answerability.joblib`
   (3 KB, committed; rebuild with `scripts/train_answerability.py`). Results: `docs/results/`.
-- `explainer.py`: stub (Module 6).
+- `explainer.py`: chart type from the result shape + summary computed from the rows (Module 6, section 8).
 
 **Scripts** (`scripts/`)
 - `ask.py`: CLI, CSV question → SQL + result (`python scripts/ask.py data/sample/sales.csv "..."`).
@@ -291,6 +293,11 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
 | 11-11 | `review.csv` write failed: file open in Excel (Windows lock) | Close Excel before scripted edits |
 | 11-12 | Inline heredocs with apostrophes broke in the Bash tool; `\b` inside a heredoc became a literal backspace char, silently breaking a regex | Put edit scripts in files; check for `\x08` after scripted edits; tests caught it |
 | 11-12 | Question `crop-u015` (Ladakh) labeled out-of-range, but LEH LADAKH is a district in the data | Replaced with Bhutan (verified absent); always check states AND districts |
+| 12-06 | A failing local e2e report (5 of 8) was committed and pushed as "8 of 8 passed" (`4f56cd1`) by a chained command | Correction noted in `fc37a30` (pushed history not rewritten); reports are committed only after the run passes |
+| 12-06 | Random run ids in e2e test questions flipped the answerability gate to a refusal | Constant test questions + regression test against the real gate (integration challenge 6) |
+| 12-06 | First Module 6 deploy replaced the EC2 instance (template resolved the newest AMI) | `deploy.sh` pins the running instance's AMI; `UPDATE_AMI=1` to move on purpose |
+| 12-06 | `infra/status.sh` said "not deployed" when the AWS session had expired | All `infra/` scripts check the session first ("run 'aws login'") |
+| 12-07 | D3 test run crashed with `requests.ReadTimeout` when the Mac slept; nothing saved | Batch runs retry timed-out / dropped calls and save `_partial.csv` after every question (`172da8c`); run long jobs under `caffeinate -ims` |
 
 ---
 
@@ -349,6 +356,43 @@ Goal (milestones): **answerability classifier + baseline vs validated pipeline e
 6. **Write up** results tables + error analysis for the Module 4 report; update milestones.
 
 Few-shot prompting, if tried, must draw examples from `train_examples()` only.
+
+---
+
+## 8. Module 6: state and next steps (2026-12-07)
+
+Plan and decisions (D1 domain note, D2 `/api/*` behind the same login, D3 one post-freeze test
+run): `docs/notes/module6_plan.md`. Full report: `docs/results/integration.md`.
+
+**What was added**
+- `pipeline/domain_notes.py` (IPL final = last match of the season; NULL extras; F1 race results vs
+  standings), `pipeline/value_lookup.py` (exact stored names: "kohli" -> 'V Kohli'),
+  `pipeline/evidence.py` (modes `none`, `notes`, `notes+lookup`; the API uses `notes+lookup`).
+- `pipeline/explainer.py` (metric / bar / line / scatter / table + computed summary; shares only for
+  SUM / COUNT(*) without LIMIT), `numfmt.py` (one decimals rule per column, shared by the summary,
+  the tile and the table), UI: Plotly chart, formatted table, CSV download, "Names matched in the data".
+- API returns up to 1,000 rows and flags `truncated` (fetches 1,001).
+- `scripts/e2e_check.py` (local with `tests/e2e/stub_llm.py` + `docker-compose.e2e.yml`; cloud via
+  `/api/*`), `infra/` session check and AMI pinning, batch-run timeout retries.
+- Dev set `data/questions/module6_dev.jsonl` (30 questions, split `dev`; never mix with test).
+
+**Key numbers**
+- Dev (Groq): strict 13 -> 25 -> 29 of 30 (baseline -> notes -> notes + lookup); optimistic, notes
+  written after seeing dev failures (`docs/results/module6_dev.md`).
+- Post-freeze check D3, run once on the 90 test questions (2026-12-07): strict 51.1% -> 55.6%
+  (McNemar p = 0.39), relaxed 61.1% -> 73.3% (p = 0.013) (`docs/results/module6_test_postfreeze.md`).
+  **The test split has now been used for D3; do not tune anything on it.**
+- End-to-end: local 8 of 8, cloud 8 of 8 (`docs/results/integration_local.md`, `integration_cloud.md`).
+- 585 tests passing (macOS, Python 3.13).
+
+**Next steps**
+1. Before recording: `aws login`, `infra/start.sh`, `infra/deploy.sh` (ships the per-column number
+   format, commit `7ea14cb`; the AMI stays pinned), `infra/status.sh`, then follow
+   `docs/demo/DEMO_CHECKLIST.md`. After recording: `infra/stop.sh`.
+2. Groq free plan (1,000 requests/day, 8k tokens/min): do not run long evaluations on recording day.
+3. Module 7 (formal testing): gate vocabulary gap and sensitivity to unknown tokens, false refusals
+   ("matches per season"), name-lookup limits, performance, security and UAT
+   (`docs/results/integration.md` section 6).
 
 ---
 

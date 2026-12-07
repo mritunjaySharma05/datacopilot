@@ -12,7 +12,7 @@ resolve integration issues, prepare for formal testing. Plan and decisions:
 | End-to-end check, cloud (live site, Groq) | **8 of 8** passed, including API down and restart (`integration_cloud.md`) |
 | Data mapping fixes on the new dev set (30 questions) | strict **13 -> 25 -> 29** of 30 (baseline -> domain notes -> notes + name lookup); dev gain partly optimistic (`module6_dev.md`) |
 | Post-freeze check on the 90 test questions (D3) | Post-freeze check, run once: strict **51.1% -> 55.6%** (46 -> 50 of 90, McNemar p = 0.39, not significant); relaxed **61.1% -> 73.3%** (p = 0.013) vs the Module 5 Groq run (`module6_test_postfreeze.md`) |
-| Unit and integration tests | 577 passed (`pytest`, offline) |
+| Unit and integration tests | 585 passed (`pytest`, offline) |
 | Live URL | https://datacopilot.duckdns.org (login required) |
 
 ## 2. Components and data flows verified
@@ -59,6 +59,7 @@ resolve integration issues, prepare for formal testing. Plan and decisions:
 | 7 | **Expired AWS session reported as "stack not deployed"** by `infra/status.sh` | Step 5 | Every `infra/` script checks the session first: "run 'aws login'" |
 | 8 | **Deploy replaced the EC2 instance.** The template resolved the newest Amazon Linux AMI on every deploy; a new release since 2026-11-24 made CloudFormation replace the instance (new disk, new certificate; Let's Encrypt allows 5 per week per hostname) | First Module 6 deploy (instance id changed) | AMI pinned by `deploy.sh` (`UPDATE_AMI=1` to move on purpose); second deploy kept the instance |
 | 9 | **Hint noise**: Hinglish "place" matched the Olist category 'market_place' | Dev runs | Harmless (answer unaffected); documented |
+| 11 | **Inconsistent number formats in one answer**: "67,305,067.70" next to "93,043,112" in the wheat summary (each value formatted on its own; float sums carry fractions) | Demo run-through with Groq | One rule per column shared by summary, tile and table (`numfmt.py`): 2 decimals when a value has a fraction, whole numbers otherwise and for columns of 100,000 or more |
 | 10 | **Known gate false refusals** ("How many matches were played in each season?") and the vocabulary gap ("sixes", "economy") | Live checks, Module 4 | Out of Module 6 scope; moved to Module 7 |
 
 ## 5. Post-freeze check on the test split (D3)
