@@ -266,5 +266,6 @@
     "right_candidate": false
    }
   ]
- }
+ },
+ "decision": "2026-12-08, owner: keep the Module 4 gate (option 1). Candidate kept as an experiment record in models/answerability_candidate.joblib; not deployed."
 }

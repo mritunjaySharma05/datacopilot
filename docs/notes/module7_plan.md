@@ -187,6 +187,10 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
 - **Gate optimization done (2026-12-08)**, `docs/results/module7_gate_optimization.md`. Gate dev 60 -> 71 / 80
   (metric-word lexicon, threshold 0.55); final measurement once: test 157 -> 163 / 180 (p = 0.26), held-out
   26 -> 26 / 30. Ship rule met, but **not deployed**: afterwards the candidate refused the Hinglish Kohli demo
-  question and the constant e2e test questions. Owner to choose: keep Module 4 gate, ship with changed
-  wording, or a second (reported as optimistic) round.
+  question and the constant e2e test questions. **Decision (owner, 2026-12-08): keep the Module 4 gate**;
+  the candidate is reported as an experiment that met the evaluation rule but failed integration checks.
+- **Cloud session prepared** (`docs/testing/CLOUD_SESSION.md`): `infra/deploy.sh` now runs with the instance
+  stopped (the new images start with `infra/start.sh`); `scripts/cloud_session.py` runs every cloud case
+  (deploy check, FT-API-01, SEC-A-01/02/03, SEC-B-01/02, e2e, PERF-02/04/05/06, SEC-I-01) in one ~30-minute
+  run; `scripts/perf_check.py` also covers the local PERF-01 / PERF-03.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Create or update the whole AWS deployment (idempotent; run it again to ship a new version).
+# Works with the instance stopped (no instance hours while images build): the new version starts with infra/start.sh.
 #   infra/deploy.sh
 # Reads settings and secrets from .env (never printed; see docs/notes/handoff.md):
 #   GROQ_API_KEY, BASIC_AUTH_PASSWORD     secrets -> SSM Parameter Store (SecureString)
@@ -113,6 +114,13 @@ fi
 
 # ---------------------------------------------------------------- 6. (re)start the app
 info "6/6 start the app on $INSTANCE_ID"
+STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+  --query 'Reservations[0].Instances[0].State.Name' --output text | tr -d '\r')
+if [ "$STATE" = "stopped" ]; then
+  # Every start runs bootstrap.sh, which reads site.env from S3: the new images start with the instance.
+  info "    instance is stopped: image $TAG is staged and starts with infra/start.sh"
+  exit 0
+fi
 PING=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" \
   --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | tr -d '\r' || true)
 if [ "$PING" = "Online" ]; then

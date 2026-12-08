@@ -6,8 +6,9 @@
 
 **Outcome: the candidate met the agreed ship rule but is not deployed.** Checks run after the final
 measurement found two regressions outside the evaluation sets: a demo question and the constant end-to-end
-test questions are now refused. The Module 4 gate stays in `models/answerability.joblib`; the candidate is
-`models/answerability_candidate.joblib`. Shipping it is the owner's decision (section 6).
+test questions are now refused. **Decision (owner, 2026-12-08): keep the Module 4 gate** (option 1 in
+section 6). The deployed gate stays `models/answerability.joblib`; the candidate is kept as the record of this
+experiment in `models/answerability_candidate.joblib` (98 KB; not loaded by the app).
 
 ## 1. Problem and rules
 
@@ -133,8 +134,15 @@ Options for the owner:
    answerable questions). The test and held-out sets have now been used once for the gate, so a second
    final measurement would have to be reported as such (optimistic).
 
-If the candidate is shipped, `scripts/make_figures.py` must keep using the Module 4 bundle (it reads the
-Module 4 feature table, which has no `n_metric_words` column).
+**Decision (owner, 2026-12-08): option 1.** The Module 4 gate stays deployed. The candidate is reported as
+an experiment that met the evaluation rule (better on the gate dev set, not worse on test or held-out, test
+gain not significant) but failed the integration checks. Lessons kept for the final report: the dev-set gain
+was optimistic and did not transfer to false refusals on test; a gate change has to be checked against the
+demo and end-to-end questions *before* the final measurement, so those checks are part of the selection
+step in any future round. Nothing about the gate is tuned further in Module 7.
+
+(Had the candidate been shipped, `scripts/make_figures.py` would have had to keep using the Module 4 bundle:
+it reads the Module 4 feature table, which has no `n_metric_words` column.)
 
 ## 7. Reproduce
 
