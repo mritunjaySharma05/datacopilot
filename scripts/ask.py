@@ -16,7 +16,7 @@ import requests
 # Allow running from a fresh checkout without installing the package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from datacopilot.pipeline.executor import load_csv  # noqa: E402
+from datacopilot.pipeline.executor import load_csv, lock_down  # noqa: E402
 from datacopilot.pipeline.llm import LLMError  # noqa: E402
 from datacopilot.pipeline.profiler import get_schema  # noqa: E402
 from datacopilot.pipeline.runner import SQLAttemptError, answer  # noqa: E402
@@ -30,6 +30,7 @@ def ask(
     conn = duckdb.connect()
     try:
         load_csv(conn, csv_path)
+        lock_down(conn)   # the generated query may not read other files
         return answer(conn, question, get_schema(conn), generate or generate_sql)
     finally:
         conn.close()

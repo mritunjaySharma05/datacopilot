@@ -1,10 +1,11 @@
 import sqlite3
+import time
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from datacopilot.pipeline.executor import connect_sqlite, load_csv, run_query, table_name_for
+from datacopilot.pipeline.executor import connect_sqlite, load_csv, lock_down, run_query, table_name_for
 
 
 def test_table_name_for_sanitizes():
@@ -103,3 +104,62 @@ def test_connect_sqlite_can_be_shared_across_threads(tiny_sqlite):
     t.join()
     con.close()
     assert out["n"] == 1
+
+
+# --- lock_down and the DuckDB query timeout (Module 7 security) ---
+
+def test_lock_down_blocks_file_access_but_keeps_tables(conn, sales_csv):
+    lock_down(conn)
+    assert run_query(conn, "SELECT COUNT(*) AS n FROM sales").n[0] == 4
+    with pytest.raises(duckdb.PermissionException):
+        run_query(conn, f"SELECT * FROM read_csv_auto('{sales_csv.as_posix()}')", dialect="duckdb")
+    with pytest.raises(duckdb.PermissionException):
+        run_query(conn, "SELECT * FROM glob('/etc/*')", dialect="duckdb")
+
+
+def test_lock_down_cannot_be_undone(conn):
+    lock_down(conn)
+    with pytest.raises(duckdb.Error):
+        conn.execute("SET enable_external_access = true")
+    assert conn.execute("SELECT current_setting('enable_external_access')").fetchone()[0] is False
+
+
+SLOW = "SELECT SUM(a.range * b.range) AS s FROM range(200000) a, range(200000) b"
+
+
+def test_duckdb_query_times_out_and_connection_stays_usable():
+    con = duckdb.connect()
+    start = time.monotonic()
+    with pytest.raises(duckdb.InterruptException, match="timed out after 0.5s"):
+        run_query(con, SLOW, timeout_s=0.5)
+    assert time.monotonic() - start < 5
+    assert run_query(con, "SELECT 42 AS x").x[0] == 42
+
+
+def test_fast_duckdb_query_is_not_affected_by_the_timer():
+    con = duckdb.connect()
+    for _ in range(3):
+        assert run_query(con, "SELECT 1 AS x", timeout_s=0.05).x[0] == 1
+    time.sleep(0.1)                      # timers that never fired must not interrupt later queries
+    assert run_query(con, "SELECT 2 AS x", timeout_s=0.05).x[0] == 2
+
+
+def test_default_timeout_applies_to_duckdb(monkeypatch):
+    from datacopilot.pipeline import executor
+    assert executor.QUERY_TIMEOUT_S == 60
+    started = []
+    real = executor.threading.Timer
+
+    def spy(seconds, fn):
+        started.append(seconds)
+        return real(seconds, fn)
+
+    monkeypatch.setattr(executor.threading, "Timer", spy)
+    run_query(duckdb.connect(), "SELECT 1")
+    assert started == [60]
+
+
+def test_sqlite_cannot_load_extensions(tiny_sqlite):
+    con = connect_sqlite(tiny_sqlite)
+    with pytest.raises(sqlite3.Error):
+        run_query(con, "SELECT load_extension('evil')", dialect="sqlite")

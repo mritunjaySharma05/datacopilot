@@ -165,3 +165,12 @@ def test_load_dev_rejects_other_splits(tmp_path):
     qs.write_jsonl(tmp_path / qs.DEV_FILE, rows)
     with pytest.raises(AssertionError, match="dev-002"):
         qs.load_dev(tmp_path)
+
+
+def test_connect_locks_down_duckdb_after_loading(tmp_path):
+    (tmp_path / "crop_production.csv").write_text("state_name,production\nKerala,10\n")
+    con = qs.connect("crop", tmp_path)
+    assert con.execute("SELECT SUM(production) FROM crop_production").fetchone()[0] == 10
+    assert con.execute("SELECT current_setting('enable_external_access')").fetchone()[0] is False
+    with pytest.raises(duckdb.PermissionException):
+        con.execute(f"SELECT * FROM read_csv_auto('{(tmp_path / 'crop_production.csv').as_posix()}')")

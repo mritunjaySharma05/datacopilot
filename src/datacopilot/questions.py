@@ -21,7 +21,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from datacopilot.pipeline.executor import connect_sqlite, load_csv
+from datacopilot.pipeline.executor import connect_sqlite, load_csv, lock_down
 from datacopilot.pipeline.validator import is_read_only
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,7 +71,7 @@ def connect(dataset: str, processed_dir: Path = PROCESSED_DIR, check_same_thread
         raise FileNotFoundError(f"No processed files for {dataset} in {processed_dir}")
     for path in paths:
         load_csv(conn, path)
-    return conn
+    return lock_down(conn)   # no file access after loading
 
 
 def normalize_value(value: object) -> object:

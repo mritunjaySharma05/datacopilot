@@ -1,10 +1,20 @@
 """SQL validator: allow only safe, read-only SELECT queries over known tables/columns."""
+import re
+
 import sqlglot
 from sqlglot import exp
 
 # exp.Into covers SELECT ... INTO new_table, which creates a table in PostgreSQL.
 FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Drop, exp.Create, exp.Alter, exp.Into)
 DIALECT = "duckdb"
+
+# Functions that read files, run SQL from a string, or reveal configuration / environment. DuckDB
+# allows several of them inside a plain SELECT (read_text('/etc/hosts') is read-only but reads any file).
+BLOCKED_FUNCTIONS = {"glob", "query", "query_table", "sniff_csv", "current_setting", "getenv",
+                     "load_extension", "readfile", "writefile", "which_secret"}
+BLOCKED_PREFIXES = ("read_", "duckdb_", "pragma_", "sqlite_", "parquet_", "iceberg_", "delta_",
+                    "postgres_", "mysql_", "http")
+_PATH_LIKE = re.compile(r"[/\\]|\.\w+$")
 
 
 def _is_select_query(node: exp.Expression) -> bool:
@@ -33,6 +43,31 @@ def is_read_only(sql: str, dialect: str | None = None) -> bool:
         if any(stmt.find(node) for node in FORBIDDEN):
             return False
     return True
+
+
+def _function_name(func: exp.Func) -> str:
+    return (func.name if isinstance(func, exp.Anonymous) else func.sql_name()).lower()
+
+
+def blocked_functions(sql: str, dialect: str = DIALECT) -> list[str]:
+    """Names of table functions, file paths and blocked functions that `sql` uses (empty = none).
+
+    Only plain table names may follow FROM / JOIN: READ_CSV(...), GLOB(...), RANGE(...) and
+    '/path/file.csv' are rejected, as is any blocked function anywhere in the query.
+    """
+    tree = sqlglot.parse_one(sql, read=dialect)
+    found: list[str] = []
+    for table in tree.find_all(exp.Table):
+        if not isinstance(table.this, exp.Identifier):
+            name = _function_name(table.this) if isinstance(table.this, exp.Func) else table.this.sql()
+            found.append(f"{name}(...)")
+        elif _PATH_LIKE.search(table.name):
+            found.append(f"'{table.name}'")
+    for func in tree.find_all(exp.Func):
+        name = _function_name(func)
+        if name in BLOCKED_FUNCTIONS or name.startswith(BLOCKED_PREFIXES):
+            found.append(f"{name}(...)")
+    return list(dict.fromkeys(found))
 
 
 def check_schema(
@@ -110,6 +145,10 @@ def validate(sql: str, schema: dict[str, list[dict]], dialect: str = DIALECT) ->
         return [syntax_error]
     if not is_read_only(sql, dialect):
         return ["Only a single read-only SELECT query is allowed."]
+    blocked = blocked_functions(sql, dialect)
+    if blocked:
+        return [f"File access, table functions and system functions are not allowed ({', '.join(blocked)}); "
+                "query only the tables in the schema."]
     unknown = check_schema(sql, schema, dialect)
     problems = []
     if unknown["tables"]:
