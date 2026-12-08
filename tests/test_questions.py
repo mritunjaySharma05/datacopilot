@@ -174,3 +174,12 @@ def test_connect_locks_down_duckdb_after_loading(tmp_path):
     assert con.execute("SELECT current_setting('enable_external_access')").fetchone()[0] is False
     with pytest.raises(duckdb.PermissionException):
         con.execute(f"SELECT * FROM read_csv_auto('{(tmp_path / 'crop_production.csv').as_posix()}')")
+
+
+def test_load_gate_dev_rejects_other_splits(tmp_path):
+    rows = [{"id": "gdev-001", "split": "gate_dev"}, {"id": "gdev-002", "split": "test"}]
+    qs.write_jsonl(tmp_path / qs.GATE_DEV_FILE, rows[:1])
+    assert [r["id"] for r in qs.load_gate_dev(tmp_path)] == ["gdev-001"]
+    qs.write_jsonl(tmp_path / qs.GATE_DEV_FILE, rows)
+    with pytest.raises(AssertionError, match="gdev-002"):
+        qs.load_gate_dev(tmp_path)

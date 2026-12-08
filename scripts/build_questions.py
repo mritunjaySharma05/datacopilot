@@ -18,7 +18,9 @@ its English source, and every gold_sql re-run gives the stored gold_answer.
 The human held-out set (human_heldout.jsonl, split "heldout") is built and checked the same
 way, but never gets a train/test split and is never dropped from: a failing gold_sql is
 reported as a problem instead. The Module 6 dev set (module6_dev.jsonl, split "dev", all
-answerable, each row tagged with a language and a purpose) is handled the same way.
+answerable, each row tagged with a language and a purpose) is handled the same way, and so is the
+Module 7 gate dev set (module7_gate_dev.jsonl, split "gate_dev", answerable and unanswerable rows,
+each tagged with a language and a purpose; "unanswerable" exactly for the unanswerable rows).
 """
 import argparse
 import sys
@@ -29,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from datacopilot.questions import (  # noqa: E402
-    DATASETS, DEV_FILE, DEV_PURPOSES, DEV_SPLIT, DIFFICULTIES, FIELDS, HELDOUT_FILE, HELDOUT_SPLIT, LANGUAGES, QUESTIONS_DIR, PROCESSED_DIR, SET_FILES, TEST_SHARE, UNANSWERABLE_TYPES,
+    DATASETS, DEV_FILE, DEV_PURPOSES, DEV_SPLIT, DIFFICULTIES, GATE_DEV_FILE, GATE_DEV_PURPOSES, GATE_DEV_SPLIT, FIELDS, HELDOUT_FILE, HELDOUT_SPLIT, LANGUAGES, QUESTIONS_DIR, PROCESSED_DIR, SET_FILES, TEST_SHARE, UNANSWERABLE_TYPES,
     answers_match, assign_splits, connect, is_ordered, read_jsonl, run_gold, write_jsonl, MAX_ANSWER_ROWS,
 )
 
@@ -134,6 +136,11 @@ def build(questions_dir: Path, processed_dir: Path) -> list[str]:
         dev, failed = build_heldout(read_jsonl(dev_path), conns, label="dev")
         messages += failed
         write_jsonl(dev_path, dev)
+    gate_path = questions_dir / GATE_DEV_FILE
+    if gate_path.exists():
+        gate, failed = build_heldout(read_jsonl(gate_path), conns, label="gate dev")
+        messages += failed
+        write_jsonl(gate_path, gate)
     return messages
 
 
@@ -183,7 +190,7 @@ def check_schema(name: str, rows: list[dict], splits: tuple[str, ...] = ("train"
                 problems.append(f"{name}/{rid}: unanswerable rows must have null gold_sql / gold_answer")
         else:
             problems.append(f"{name}/{rid}: answerable must be true/false")
-    if name in ("heldout", "dev"):  # checked by check_heldout / check_dev
+    if name in ("heldout", "dev", "gate_dev"):  # checked by check_heldout / check_dev / check_gate_dev
         return problems
     expected_answerable = name in ANSWERABLE_SETS
     wrong = [r["id"] for r in rows if r.get("answerable") is not expected_answerable]
@@ -224,6 +231,34 @@ def check_dev(rows: list[dict], other: dict[str, list[dict]]) -> list[str]:
     problems += [f"dev: duplicate id {i}" for i, n in ids.items() if n > 1 or i in other_ids]
     texts = Counter(norm_question(r.get("question", "")) for r in rows)
     problems += [f"dev: duplicate question {q!r}" for q, n in texts.items() if n > 1]
+    return problems
+
+
+def check_gate_dev(rows: list[dict], other: dict[str, list[dict]]) -> list[str]:
+    """Gate dev set: schema with split "gate_dev", language and purpose tags, no copies of other sets.
+
+    The purpose is "unanswerable" exactly for unanswerable rows; answerable gold answers must not be empty,
+    so the label "answerable" is backed by data.
+    """
+    problems = check_schema("gate_dev", rows, splits=(GATE_DEV_SPLIT,))
+    problems += [f"gate_dev/{r.get('id', '?')}: language must be one of {LANGUAGES}"
+                 for r in rows if r.get("language") not in LANGUAGES]
+    problems += [f"gate_dev/{r.get('id', '?')}: purpose must be one of {GATE_DEV_PURPOSES}"
+                 for r in rows if r.get("purpose") not in GATE_DEV_PURPOSES]
+    problems += [f"gate_dev/{r.get('id', '?')}: purpose 'unanswerable' must match answerable = false"
+                 for r in rows if r.get("purpose") in GATE_DEV_PURPOSES
+                 and (r.get("purpose") == "unanswerable") != (r.get("answerable") is False)]
+    problems += [f"gate_dev/{r.get('id', '?')}: gold answer has no value" for r in rows
+                 if r.get("answerable") is True and r.get("gold_answer") is not None
+                 and all(v is None for row in r["gold_answer"] for v in row)]
+    seen = {(r["dataset"], norm_question(r["question"])): r["id"] for rs in other.values() for r in rs}
+    problems += [f"gate_dev/{r['id']}: same question as {seen[(r['dataset'], norm_question(r['question']))]}"
+                 for r in rows if (r.get("dataset"), norm_question(r.get("question", ""))) in seen]
+    other_ids = {r["id"] for rs in other.values() for r in rs}
+    ids = Counter(r.get("id") for r in rows)
+    problems += [f"gate_dev: duplicate id {i}" for i, n in ids.items() if n > 1 or i in other_ids]
+    texts = Counter((r.get("dataset"), norm_question(r.get("question", ""))) for r in rows)
+    problems += [f"gate_dev: duplicate question {q!r}" for (_, q), n in texts.items() if n > 1]
     return problems
 
 
@@ -327,6 +362,10 @@ def check(questions_dir: Path, processed_dir: Path, run_sql: bool = True) -> lis
     dev = read_jsonl(dev_path) if dev_path.exists() else []
     dev_problems = check_dev(dev, {**rows, "heldout": heldout}) if dev else []
     problems += dev_problems
+    gate_path = questions_dir / GATE_DEV_FILE
+    gate = read_jsonl(gate_path) if gate_path.exists() else []
+    gate_problems = check_gate_dev(gate, {**rows, "heldout": heldout, "dev": dev}) if gate else []
+    problems += gate_problems
     conns = Connections(processed_dir)
     if run_sql and schema_ok["csv"]:
         problems += check_answers(rows["csv"], conns)
@@ -334,6 +373,8 @@ def check(questions_dir: Path, processed_dir: Path, run_sql: bool = True) -> lis
         problems += check_answers([r for r in heldout if r["answerable"]], conns)
     if run_sql and dev and not dev_problems:
         problems += check_answers(dev, conns)
+    if run_sql and gate and not gate_problems:
+        problems += check_answers([r for r in gate if r["answerable"]], conns)
     return problems
 
 
@@ -356,6 +397,11 @@ def summary(questions_dir: Path) -> str:
         purpose = Counter(r.get("purpose") for r in rows)
         lines.append(f"  {DEV_FILE:30} {len(rows):4} rows | dev (Module 6 validation) | "
                      + " ".join(f"{p} {purpose[p]}" for p in DEV_PURPOSES))
+    if (questions_dir / GATE_DEV_FILE).exists():
+        rows = read_jsonl(questions_dir / GATE_DEV_FILE)
+        purpose = Counter(r.get("purpose") for r in rows)
+        lines.append(f"  {GATE_DEV_FILE:30} {len(rows):4} rows | gate_dev (Module 7 gate tuning) | "
+                     + " ".join(f"{p} {purpose[p]}" for p in GATE_DEV_PURPOSES))
     return "\n".join(lines)
 
 

@@ -273,3 +273,66 @@ def test_check_dev_rejects_copy_of_heldout_question(with_dev, processed):
     rows[1]["question"] = "runs above 110 kitne?"  # the held-out question text
     write_jsonl(with_dev / bq.DEV_FILE, rows)
     assert any("same question as human-001" in p for p in bq.check(with_dev, processed))
+
+
+# ---------------------------------------------------------------- Module 7 gate dev set
+
+def gate_rows() -> list[dict]:
+    base = {"split": "gate_dev", "gold_answer": None, "difficulty": "medium"}
+    return [
+        {**base, "id": "gdev-001", "dataset": "ipl", "question": "runs above 115 in how many matches",
+         "language": "en", "purpose": "lowercase_name", "answerable": True, "unanswerable_type": None,
+         "gold_sql": "SELECT COUNT(*) FROM ipl_matches WHERE runs > 115"},
+        {**base, "id": "gdev-002", "dataset": "ipl", "question": "Delete every match row.",
+         "language": "en", "purpose": "unanswerable", "answerable": False, "unanswerable_type": "write_request",
+         "gold_sql": None},
+    ]
+
+
+@pytest.fixture
+def with_gate(built, processed):
+    write_jsonl(built / bq.GATE_DEV_FILE, gate_rows())
+    assert bq.build(built, processed) == []
+    return built
+
+
+def test_build_fills_gate_dev_answers_and_check_passes(with_gate, processed):
+    rows = read_jsonl(with_gate / bq.GATE_DEV_FILE)
+    assert [r["split"] for r in rows] == ["gate_dev", "gate_dev"]
+    assert rows[0]["gold_answer"] == [[4]] and rows[1]["gold_answer"] is None
+    assert bq.check(with_gate, processed) == []
+    assert "module7_gate_dev.jsonl" in bq.summary(with_gate) and "unanswerable 1" in bq.summary(with_gate)
+
+
+@pytest.mark.parametrize("mutate, expected", [
+    (lambda rows: rows[0].update(gold_answer=[[999]]), "stored gold_answer differs"),
+    (lambda rows: rows[0].update(gold_answer=[[None]]), "gold answer has no value"),
+    (lambda rows: rows[0].update(split="dev"), "bad split"),
+    (lambda rows: rows[1].update(language="fr"), "language must be one of"),
+    (lambda rows: rows[0].update(purpose="tuning"), "purpose must be one of"),
+    (lambda rows: rows[0].update(purpose="unanswerable"), "purpose 'unanswerable' must match"),
+    (lambda rows: rows[1].update(purpose="plain"), "purpose 'unanswerable' must match"),
+    (lambda rows: rows[1].update(unanswerable_type="rude"), "bad unanswerable_type"),
+    (lambda rows: rows[1].update(id="gdev-001"), "duplicate id"),
+    (lambda rows: rows[1].update(id="ipl-000"), "duplicate id"),
+    (lambda rows: rows[1].update(question="RUNS above 115 in how many matches"), "duplicate question"),
+    (lambda rows: rows[0].update(question="ipl count above 3?"), "same question as ipl-003"),
+])
+def test_check_catches_gate_dev_problems(with_gate, processed, mutate, expected):
+    rows = read_jsonl(with_gate / bq.GATE_DEV_FILE)
+    mutate(rows)
+    write_jsonl(with_gate / bq.GATE_DEV_FILE, rows)
+    problems = bq.check(with_gate, processed)
+    assert any(expected in p for p in problems), problems
+
+
+def test_check_gate_dev_rejects_copies_of_heldout_and_dev(with_gate, processed):
+    write_jsonl(with_gate / bq.HELDOUT_FILE, [{**heldout_rows()[0], "gold_answer": [[9]]}])
+    write_jsonl(with_gate / bq.DEV_FILE, [{**dev_rows()[0], "gold_answer": [[9]]}])
+    rows = read_jsonl(with_gate / bq.GATE_DEV_FILE)
+    rows[0]["question"] = "runs above 110 kitne?"            # held-out text
+    rows[1]["question"] = "matches with more than 110 runs?"  # dev text
+    write_jsonl(with_gate / bq.GATE_DEV_FILE, rows)
+    problems = bq.check(with_gate, processed)
+    assert any("same question as human-001" in p for p in problems)
+    assert any("same question as dev-001" in p for p in problems)

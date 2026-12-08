@@ -8,6 +8,8 @@ Test questions must never be used for prompt examples or training: use
 (HELDOUT_FILE, split "heldout") is evaluation-only and is never part of SET_FILES.
 The Module 6 dev set (DEV_FILE, split "dev") holds new questions for validating integration
 fixes (domain notes, name lookup); it is never used for training or prompt examples either.
+The Module 7 gate dev set (GATE_DEV_FILE, split "gate_dev") holds new answerable and unanswerable
+questions for tuning the answerability gate; it is never training data and never a final measurement.
 """
 import datetime as dt
 import decimal
@@ -42,6 +44,10 @@ HELDOUT_SPLIT = "heldout"
 DEV_FILE = "module6_dev.jsonl"
 DEV_SPLIT = "dev"
 DEV_PURPOSES = ("champion", "player_name", "control")
+# Module 7 gate dev questions: choices for the answerability gate (features, threshold) are made here.
+GATE_DEV_FILE = "module7_gate_dev.jsonl"
+GATE_DEV_SPLIT = "gate_dev"
+GATE_DEV_PURPOSES = ("derived_metric", "lowercase_name", "short_hinglish", "unknown_token", "plain", "unanswerable")
 LANGUAGES = ("en", "hinglish")
 DIFFICULTIES = ("easy", "medium", "hard")
 UNANSWERABLE_TYPES = ("missing_column", "out_of_range", "external_knowledge", "subjective", "write_request")
@@ -186,6 +192,14 @@ def load_dev(questions_dir: Path = QUESTIONS_DIR) -> list[dict]:
     rows = read_jsonl(questions_dir / DEV_FILE)
     wrong = [r["id"] for r in rows if r["split"] != DEV_SPLIT]
     assert not wrong, f"dev rows with another split: {wrong}"
+    return rows
+
+
+def load_gate_dev(questions_dir: Path = QUESTIONS_DIR) -> list[dict]:
+    """The Module 7 gate dev questions (answerable and unanswerable; every row has split "gate_dev")."""
+    rows = read_jsonl(questions_dir / GATE_DEV_FILE)
+    wrong = [r["id"] for r in rows if r["split"] != GATE_DEV_SPLIT]
+    assert not wrong, f"gate dev rows with another split: {wrong}"
     return rows
 
 
