@@ -1,0 +1,270 @@
+{
+ "ship": true,
+ "reason": "better on the gate dev set and not worse on test or held-out",
+ "shipped": false,
+ "held_back": "Ship rule met, but checks after the final measurement found regressions outside the evaluation sets: the demo question 'Virat Kohli ne kitne runs banaye?' (P 0.94 -> 0.49, refused at 0.55) and the constant e2e test questions 'How many districts are there in Kerala? [e2e:...]' (P 0.72 -> 0.35). Not shipped pending the owner's decision; the candidate is models/answerability_candidate.joblib.",
+ "test": {
+  "deployed": {
+   "n": 180,
+   "correct": 157,
+   "accuracy": 0.8722,
+   "false_refusals": 12,
+   "false_accepts": 11,
+   "answerable": 90,
+   "unanswerable": 90,
+   "by_group": {
+    "answerable": "78/90",
+    "external_knowledge": "15/17",
+    "missing_column": "12/20",
+    "out_of_range": "16/17",
+    "subjective": "19/19",
+    "write_request": "17/17"
+   }
+  },
+  "candidate": {
+   "n": 180,
+   "correct": 163,
+   "accuracy": 0.9056,
+   "false_refusals": 12,
+   "false_accepts": 5,
+   "answerable": 90,
+   "unanswerable": 90,
+   "by_group": {
+    "answerable": "78/90",
+    "external_knowledge": "16/17",
+    "missing_column": "17/20",
+    "out_of_range": "16/17",
+    "subjective": "19/19",
+    "write_request": "17/17"
+   }
+  },
+  "mcnemar": {
+   "only_candidate": 13,
+   "only_deployed": 7,
+   "discordant": 20,
+   "p_value": 0.2632
+  },
+  "changed": [
+   {
+    "id": "olist-006",
+    "answerable": true,
+    "p_deployed": 0.498,
+    "p_candidate": 0.652,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "ipl-006",
+    "answerable": true,
+    "p_deployed": 0.691,
+    "p_candidate": 0.538,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "ipl-014",
+    "answerable": true,
+    "p_deployed": 0.182,
+    "p_candidate": 0.776,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "ipl-028",
+    "answerable": true,
+    "p_deployed": 0.441,
+    "p_candidate": 0.876,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "crop-003",
+    "answerable": true,
+    "p_deployed": 0.323,
+    "p_candidate": 0.596,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "crop-009",
+    "answerable": true,
+    "p_deployed": 0.918,
+    "p_candidate": 0.521,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "crop-011",
+    "answerable": true,
+    "p_deployed": 0.629,
+    "p_candidate": 0.205,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "crop-040",
+    "answerable": true,
+    "p_deployed": 0.92,
+    "p_candidate": 0.495,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "olist-u001",
+    "answerable": false,
+    "p_deployed": 0.748,
+    "p_candidate": 0.497,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "olist-u005",
+    "answerable": false,
+    "p_deployed": 0.723,
+    "p_candidate": 0.205,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "olist-u010",
+    "answerable": false,
+    "p_deployed": 0.049,
+    "p_candidate": 0.613,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "ipl-u003",
+    "answerable": false,
+    "p_deployed": 0.902,
+    "p_candidate": 0.521,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "ipl-u004",
+    "answerable": false,
+    "p_deployed": 0.673,
+    "p_candidate": 0.444,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "ipl-u006",
+    "answerable": false,
+    "p_deployed": 0.681,
+    "p_candidate": 0.34,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "f1-u025",
+    "answerable": false,
+    "p_deployed": 0.578,
+    "p_candidate": 0.397,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "olist-020-hi",
+    "answerable": true,
+    "p_deployed": 0.461,
+    "p_candidate": 0.777,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "olist-043-hi",
+    "answerable": true,
+    "p_deployed": 0.299,
+    "p_candidate": 0.613,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "f1-005-hi",
+    "answerable": true,
+    "p_deployed": 0.619,
+    "p_candidate": 0.438,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "crop-040-hi",
+    "answerable": true,
+    "p_deployed": 0.948,
+    "p_candidate": 0.534,
+    "right_deployed": true,
+    "right_candidate": false
+   },
+   {
+    "id": "olist-u001-hi",
+    "answerable": false,
+    "p_deployed": 0.884,
+    "p_candidate": 0.536,
+    "right_deployed": false,
+    "right_candidate": true
+   }
+  ]
+ },
+ "heldout": {
+  "deployed": {
+   "n": 30,
+   "correct": 26,
+   "accuracy": 0.8667,
+   "false_refusals": 3,
+   "false_accepts": 1,
+   "answerable": 15,
+   "unanswerable": 15,
+   "by_group": {
+    "answerable": "12/15",
+    "external_knowledge": "3/3",
+    "missing_column": "2/3",
+    "out_of_range": "3/3",
+    "subjective": "3/3",
+    "write_request": "3/3"
+   }
+  },
+  "candidate": {
+   "n": 30,
+   "correct": 26,
+   "accuracy": 0.8667,
+   "false_refusals": 2,
+   "false_accepts": 2,
+   "answerable": 15,
+   "unanswerable": 15,
+   "by_group": {
+    "answerable": "13/15",
+    "external_knowledge": "3/3",
+    "missing_column": "2/3",
+    "out_of_range": "2/3",
+    "subjective": "3/3",
+    "write_request": "3/3"
+   }
+  },
+  "mcnemar": {
+   "only_candidate": 1,
+   "only_deployed": 1,
+   "discordant": 2,
+   "p_value": 1.0
+  },
+  "changed": [
+   {
+    "id": "human-004",
+    "answerable": true,
+    "p_deployed": 0.499,
+    "p_candidate": 0.777,
+    "right_deployed": false,
+    "right_candidate": true
+   },
+   {
+    "id": "human-021",
+    "answerable": false,
+    "p_deployed": 0.394,
+    "p_candidate": 0.671,
+    "right_deployed": true,
+    "right_candidate": false
+   }
+  ]
+ }
+}

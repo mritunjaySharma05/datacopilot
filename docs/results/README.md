@@ -11,6 +11,7 @@
 | `questions_test.md`, `questions_heldout.md` | `scripts/eval_questions.py --report ...` | SQL pipeline accuracy on our answerable questions (test split; held-out answerable 15), validated and baseline |
 | `gate.md` | `scripts/eval_gate.py` | Answerability gate experiment: refusals, invented answers, end-to-end accuracy with vs without the gate |
 | `module6_dev.md` | `scripts/compare_dev.py` | Module 6 dev set (30 new questions): baseline vs domain notes vs notes + name lookup, by purpose and question, exact McNemar |
+| `module7_gate_optimization.md`, `module7_gate_selection.json`, `module7_gate_final.json` | `scripts/optimize_gate.py` | Module 7 gate optimization: variants chosen on the gate dev set, one before / after measurement on test and held-out (exact McNemar); candidate met the ship rule but is not deployed (regressions) |
 | `groq_vs_ollama.md` | `scripts/compare_providers.py` | Module 5 validation: Groq gpt-oss-120b vs Module 4 Ollama on the same 90 test questions, by dataset and language, exact McNemar |
 | `bird.md` | `scripts/compare_bird.py` | BIRD dev 300-question sample: validated vs baseline by database and difficulty, outcomes, exact McNemar |
 | `modes_comparison.md` | `scripts/compare_modes.py` | Paired validated vs baseline: accuracy by dataset and language, disagreements, exact McNemar test |

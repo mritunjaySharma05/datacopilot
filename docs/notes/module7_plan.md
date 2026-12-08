@@ -183,5 +183,10 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
   P 0.36 and 0.19, while another wording scored 0.997); recorded in `test_cases.csv`, not used as
   tuning data.
 - **Gate dev set written** (`data/questions/module7_gate_dev.jsonl`, 80 questions, provenance in
-  `data/questions/README.md`). **Waiting for the owner's approval before any gate run on it.**
+  `data/questions/README.md`). Approved by the owner 2026-12-08.
+- **Gate optimization done (2026-12-08)**, `docs/results/module7_gate_optimization.md`. Gate dev 60 -> 71 / 80
+  (metric-word lexicon, threshold 0.55); final measurement once: test 157 -> 163 / 180 (p = 0.26), held-out
+  26 -> 26 / 30. Ship rule met, but **not deployed**: afterwards the candidate refused the Hinglish Kohli demo
+  question and the constant e2e test questions. Owner to choose: keep Module 4 gate, ship with changed
+  wording, or a second (reported as optimistic) round.
 
