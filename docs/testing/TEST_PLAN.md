@@ -108,7 +108,7 @@ and held-out sets are never used for tuning; before / after is measured once at 
 |---|---|
 | D1 (2026-12-08) | Security gaps fixed (DuckDB file access, timeout); this plan, test cases, UAT materials |
 | D2 | Functional manual cases (local); token counts in logs; performance script; local performance |
-| D3 | Cloud session 1: e2e, cloud performance, security from outside (SEC-A, SEC-B) |
+| D3 | Cloud session 1: e2e, cloud performance, security from outside (SEC-A, SEC-B); checklist `CLOUD_SESSION.md`, runner `scripts/cloud_session.py` |
 | D3-D5 | Gate dev set (approval), gate optimization on dev |
 | D4-D6 | UAT windows (instance running only during each window) |
 | D6 | Single before / after gate measurement; reports |
