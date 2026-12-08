@@ -1,8 +1,8 @@
-# Handoff: DataCopilot, state as of 2026-11-18 (section 1b updated 2026-11-24; module status, section 8 and Module 6 errors updated 2026-12-07)
+# Handoff: DataCopilot, state as of 2026-11-18 (section 1b updated 2026-11-24; module status, section 8 and Module 6 errors updated 2026-12-08)
 
 For a fresh Claude Code session on a new machine (MacBook M2, 16 GB). Read this first,
 then `README.md`, `data/questions/README.md` and `data/features/README.md`.
-**Current state: Module 6 done except the demo recording; see section 8.**
+**Current state: Module 6 done (demo recorded 2026-12-08); next is Module 7. See section 8.**
 
 Repo: https://github.com/mritunjaySharma05/datacopilot (branch `main`, 44 commits,
 233 tests passing on Windows / Python 3.13.2).
@@ -142,8 +142,9 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
 
 **Credits:** the account is on the AWS Free plan ($120 credits on 2026-11-24, plan ends
 2027-05-23; AWS closes a Free-plan account when either runs out unless it is upgraded). Run
-`infra/status.sh` to see the balance; stop the instance when not demoing and run
-`infra/delete.sh` when Module 5 is assessed.
+`infra/status.sh` to see the balance; stop the instance when not demoing. **The instance stays
+stopped, not deleted, until after Module 8** (the final live demo needs it); run `infra/delete.sh`
+only then.
 
 ---
 
@@ -156,8 +157,9 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
 | 3. Data collection, cleaning, EDA, question sets, features | Submitted (report: `docs/reports/DataCopilot_Module3_Submission.pdf`, committed 2026-11-12) |
 | 4. Answerability classifier + baseline vs validated experiments | Submitted (`docs/reports/DataCopilot_Module4_Submission.pdf`) |
 | 5. Docker + AWS deployment, login, logging | **Done** (report: `docs/reports/DataCopilot_Module5_Submission.pdf`; 2026-11-24): app in Docker, Groq provider, JSON logs done; AWS deployment via `infra/` (section 1b); plan `docs/notes/module5_plan.md`, `docs/notes/module5_aws_plan.md` |
-| 6. End-to-end integration, charts, auto insights | **Done except the demo recording** (2026-12-07): see section 8 |
-| 7-8 | Not started |
+| 6. End-to-end integration, charts, auto insights | **Done** (demo recorded 2026-12-08; report `docs/reports/DataCopilot_Module6_Submission.pdf`): see section 8 |
+| 7. Functional, performance, security, UAT testing | **Next** |
+| 8. Final report, presentation, live demo | Not started |
 
 ### What exists (by area)
 
@@ -263,12 +265,13 @@ aws ssm start-session --target $(aws cloudformation describe-stacks --stack-name
   are not locked, so a fresh install may differ slightly between machines.
 - `prepare_data.py <one dataset>` overwrites `docs/data_quality/cleaning_log.md` with only
   that dataset's steps; run it with no arguments for the full log.
-- **Feature vocabulary gap (known limitation, for Module 6; decision 2026-11-18: do NOT
+- **Feature vocabulary gap (known limitation, moved to Module 7; decision 2026-11-18: do NOT
   add features based on held-out misclassifications).** Derived-metric words ("sixes",
   "economy", "podiums") are not column names, so `schema_overlap` is 0, and lowercase
   player names ("kohli", "bumrah", "verstappen") are not counted as entities although they
   match data values ("V Kohli"). Short Hinglish metric questions get refused (human-002,
-  human-004). Fix in Module 6 and validate on new questions, not the held-out set.
+  human-004). Fix in Module 7 and validate on new questions, not the held-out set (Module 6
+  added the name lookup for the LLM prompt, but the gate features are unchanged).
 - Question-feature caveats: `n_words` may be a writing-style artifact (unanswerable
   questions are shorter); Hinglish rows are 100 answerable vs 50 unanswerable, so overall
   `hinglish_share` leans answerable; "India" is treated as generic, so "races in India"
@@ -359,10 +362,11 @@ Few-shot prompting, if tried, must draw examples from `train_examples()` only.
 
 ---
 
-## 8. Module 6: state and next steps (2026-12-07)
+## 8. Module 6: state and next steps (done 2026-12-08)
 
 Plan and decisions (D1 domain note, D2 `/api/*` behind the same login, D3 one post-freeze test
-run): `docs/notes/module6_plan.md`. Full report: `docs/results/integration.md`.
+run): `docs/notes/module6_plan.md`. Report: `docs/reports/DataCopilot_Module6_Submission.pdf`;
+details: `docs/results/integration.md`. Demo recorded 2026-12-08 on the live site.
 
 **What was added**
 - `pipeline/domain_notes.py` (IPL final = last match of the season; NULL extras; F1 race results vs
@@ -386,11 +390,11 @@ run): `docs/notes/module6_plan.md`. Full report: `docs/results/integration.md`.
 - 585 tests passing (macOS, Python 3.13).
 
 **Next steps**
-1. Before recording: `aws login`, `infra/start.sh`, `infra/deploy.sh` (ships the per-column number
-   format, commit `7ea14cb`; the AMI stays pinned), `infra/status.sh`, then follow
-   `docs/demo/DEMO_CHECKLIST.md`. After recording: `infra/stop.sh`.
-2. Groq free plan (1,000 requests/day, 8k tokens/min): do not run long evaluations on recording day.
-3. Module 7 (formal testing): gate vocabulary gap and sensitivity to unknown tokens, false refusals
+1. The instance is **stopped, not deleted**, and stays so until after Module 8. To use it:
+   `aws login`, `infra/start.sh`, `infra/status.sh`; afterwards `infra/stop.sh`. Run
+   `infra/delete.sh` only after Module 8.
+2. Groq free plan (1,000 requests/day, 8k tokens/min): do not run long evaluations on a demo day.
+3. **Next: Module 7** (formal testing): gate vocabulary gap and sensitivity to unknown tokens, false refusals
    ("matches per season"), name-lookup limits, performance, security and UAT
    (`docs/results/integration.md` section 6).
 

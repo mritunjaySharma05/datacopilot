@@ -229,12 +229,12 @@ quota use (cloud run sends about 6 questions); a disruptive cloud check briefly 
 
 ## Step 5. Redeploy, integration report, diagrams and demo
 
-**Done 2026-12-07 (except the recording).** Deployed twice on 2026-12-06 (AMI pinned on the second);
+**Done 2026-12-07; demo recorded 2026-12-08 (Module 6 complete).** Deployed twice on 2026-12-06 (AMI pinned on the second);
 cloud e2e 8 of 8; `docs/results/integration.md` with 10 integration challenges; post-freeze check D3 run
 once on the 90 test questions (`docs/results/module6_test_postfreeze.md`: strict 51.1% -> 55.6%,
 p = 0.39; relaxed 61.1% -> 73.3%, p = 0.013); diagrams, guides and `docs/demo/DEMO_CHECKLIST.md`
-(expected answers checked locally with Groq on 2026-12-07). The instance is stopped; the owner starts
-it only to record the demo, then stops it.
+(expected answers checked locally with Groq on 2026-12-07). The instance is stopped, not deleted,
+until after Module 8.
 
 1. Run all tests; `infra/start.sh`; `infra/deploy.sh` (new image tag; Caddyfile change if D2);
    `scripts/e2e_check.py --target cloud`; `infra/status.sh`.
