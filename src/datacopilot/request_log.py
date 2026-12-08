@@ -82,6 +82,7 @@ def ask_record(result: dict | None, *, dataset: str, question: str, http_status:
         "sql": r.get("sql"), "row_count": r.get("row_count"),
         "error": error if error is not None else r.get("error"),
         "llm_provider": llm.get("provider"), "llm_model": llm.get("model"),
+        "llm_tokens": r.get("llm_tokens"),
         "timings_ms": r.get("timings_ms"),
         "latency_ms": latency_ms if latency_ms is not None else (r.get("timings_ms") or {}).get("total"),
     }

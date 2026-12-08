@@ -47,6 +47,49 @@ class LLMProvider(Protocol):
     def complete(self, prompt: str) -> str: ...
 
 
+@dataclass
+class TokenUsage:
+    """Tokens used by one or more LLM calls, as the provider reported them."""
+
+    prompt: int = 0
+    completion: int = 0
+    calls: int = 0
+    unreported: int = 0   # calls whose reply had no usage numbers
+
+    @property
+    def total(self) -> int:
+        return self.prompt + self.completion
+
+    def add(self, other: "TokenUsage | None") -> None:
+        """Count one call; `other` None means the provider did not report usage."""
+        self.calls += 1
+        if other is None:
+            self.unreported += 1
+            return
+        self.prompt += other.prompt
+        self.completion += other.completion
+
+    def as_dict(self) -> dict[str, int]:
+        return {"prompt": self.prompt, "completion": self.completion, "total": self.total,
+                "calls": self.calls, "unreported": self.unreported}
+
+
+def groq_usage(body: Mapping) -> TokenUsage | None:
+    """Usage from an OpenAI-style reply ({"usage": {"prompt_tokens", "completion_tokens"}})."""
+    usage = body.get("usage") if isinstance(body, Mapping) else None
+    if not isinstance(usage, Mapping) or "prompt_tokens" not in usage:
+        return None
+    return TokenUsage(prompt=int(usage.get("prompt_tokens") or 0),
+                      completion=int(usage.get("completion_tokens") or 0))
+
+
+def ollama_usage(body: Mapping) -> TokenUsage | None:
+    """Usage from an Ollama /api/generate reply (prompt_eval_count, eval_count)."""
+    if not isinstance(body, Mapping) or "eval_count" not in body:
+        return None
+    return TokenUsage(prompt=int(body.get("prompt_eval_count") or 0), completion=int(body.get("eval_count") or 0))
+
+
 def describe(provider: LLMProvider) -> dict[str, str]:
     """Provider name and model, safe to log (no keys or hosts)."""
     return {"provider": provider.name, "model": provider.model}
@@ -63,6 +106,10 @@ class OllamaProvider:
     name: str = field(default="ollama", init=False)
 
     def complete(self, prompt: str) -> str:
+        return self.complete_with_usage(prompt)[0]
+
+    def complete_with_usage(self, prompt: str) -> tuple[str, TokenUsage | None]:
+        """Reply text and the token usage Ollama reported."""
         response = requests.post(
             f"{self.host.rstrip('/')}/api/generate",
             json={"model": self.model, "prompt": prompt, "stream": False,
@@ -70,7 +117,8 @@ class OllamaProvider:
             timeout=self.timeout_s,
         )
         response.raise_for_status()
-        return response.json()["response"]
+        body = response.json()
+        return body["response"], ollama_usage(body)
 
 
 @dataclass
@@ -84,6 +132,10 @@ class GroqProvider:
     name: str = field(default="groq", init=False)
 
     def complete(self, prompt: str) -> str:
+        return self.complete_with_usage(prompt)[0]
+
+    def complete_with_usage(self, prompt: str) -> tuple[str, TokenUsage | None]:
+        """Reply text and the token usage Groq reported."""
         response = requests.post(
             f"{self.base_url.rstrip('/')}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
@@ -98,7 +150,38 @@ class GroqProvider:
         if response.status_code in (401, 403):
             raise LLMError(f"Groq rejected the request (HTTP {response.status_code}): check GROQ_API_KEY.")
         response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"]
+        body = response.json()
+        return body["choices"][0]["message"]["content"], groq_usage(body)
+
+
+@dataclass
+class UsageMeter:
+    """Wrap a provider for one request and add up the tokens of every call (the retry included).
+
+    Providers without complete_with_usage are counted as calls with unreported usage.
+    Make one per request: the counts are not shared between threads.
+    """
+
+    inner: LLMProvider
+    usage: TokenUsage = field(default_factory=TokenUsage, init=False)
+
+    @property
+    def name(self) -> str:
+        return self.inner.name
+
+    @property
+    def model(self) -> str:
+        return self.inner.model
+
+    def complete(self, prompt: str) -> str:
+        with_usage = getattr(self.inner, "complete_with_usage", None)
+        if with_usage is None:
+            text = self.inner.complete(prompt)
+            self.usage.add(None)
+            return text
+        text, usage = with_usage(prompt)
+        self.usage.add(usage)
+        return text
 
 
 @dataclass

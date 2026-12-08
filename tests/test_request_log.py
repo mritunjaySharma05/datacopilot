@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from datacopilot import request_log, service
 from datacopilot.api import main as api
-from datacopilot.pipeline.llm import LLMError, LLMRateLimitError
+from datacopilot.pipeline.llm import LLMError, LLMRateLimitError, TokenUsage
 from test_service import BUNDLE, FakeProvider, store  # noqa: F401  (store is a fixture)
 
 KEY = "gsk_SECRETsecret1234567890"
@@ -77,6 +77,27 @@ def test_answered_request_logs_gate_sql_and_latency(logged):
     assert (line["llm_provider"], line["llm_model"]) == ("fake", "fake-model")
     assert line["latency_ms"] >= 0 and set(line["timings_ms"]) == {"open", "gate", "llm", "sql", "total"}
     assert len(line["request_id"]) == 12
+    assert line["llm_tokens"] == {"prompt": 0, "completion": 0, "total": 0, "calls": 1, "unreported": 1}   # fake: no usage
+
+
+def test_answered_request_logs_groq_token_counts(logged):
+    client, buf, holder = logged
+
+    class Reporting(FakeProvider):
+        def complete_with_usage(self, prompt):
+            return self.complete(prompt), TokenUsage(prompt=1500, completion=60)
+
+    holder["provider"] = Reporting()
+    client.post("/ask", json={"dataset": "crop", "question": "How many states?"})
+    [line] = lines(buf)
+    assert line["llm_tokens"] == {"prompt": 1500, "completion": 60, "total": 1560, "calls": 1, "unreported": 0}
+
+
+def test_refused_request_has_no_token_counts(logged):
+    client, buf, _ = logged
+    client.post("/ask", json={"dataset": "crop", "question": "Delete all rows for Kerala"})
+    [line] = lines(buf)
+    assert line["llm_tokens"] is None
 
 
 def test_refused_request_logged_without_sql(logged):

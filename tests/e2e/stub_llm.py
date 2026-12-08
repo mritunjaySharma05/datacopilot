@@ -34,7 +34,9 @@ def reply_for(prompt: str) -> tuple[int, dict, dict]:
     else:
         sql = "SELECT 1 AS one"
     content = f"```sql\n{sql}\n```"
-    return 200, {}, {"choices": [{"message": {"role": "assistant", "content": content}}]}
+    usage = {"prompt_tokens": len(prompt) // 4, "completion_tokens": len(content) // 4}   # rough, like Groq's field
+    usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
+    return 200, {}, {"choices": [{"message": {"role": "assistant", "content": content}}], "usage": usage}
 
 
 class Handler(BaseHTTPRequestHandler):

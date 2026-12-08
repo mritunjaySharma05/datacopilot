@@ -20,7 +20,7 @@ from datacopilot.pipeline.evidence import question_evidence
 from datacopilot.pipeline.executor import MAX_ROWS
 from datacopilot.pipeline.explainer import explain
 from datacopilot.pipeline.features import DatasetContext, build_context
-from datacopilot.pipeline.llm import LLMProvider, describe, get_provider
+from datacopilot.pipeline.llm import LLMProvider, UsageMeter, describe, get_provider
 from datacopilot.pipeline.profiler import get_schema, get_sqlite_schema
 from datacopilot.pipeline.runner import SQLAttemptError, answer
 from datacopilot.pipeline.sql_generator import generate_sql
@@ -121,7 +121,8 @@ def ask(
     t0 = clock()
     ds = store.get(dataset)
     bundle = bundle or load_model(Path(os.getenv("MODEL_PATH") or MODEL_PATH))
-    provider = provider or get_provider()
+    meter = UsageMeter(provider or get_provider())   # adds up tokens over the call and its retry
+    provider = meter
     t_open = clock()
     answerable, p = predict_answerable(question, ds.schema, ds.context, bundle)
     t_gate = clock()
@@ -160,6 +161,7 @@ def ask(
             result.update(status="failed", sql=err.sql or None, error=str(err))
         mark_used_hints(result["hints"], result["sql"])
     t_end = clock()
+    result["llm_tokens"] = meter.usage.as_dict() if meter.usage.calls else None
     result["timings_ms"] = {"open": round(1000 * (t_open - t0), 1), "gate": round(1000 * (t_gate - t_open), 1),
                             "llm": round(llm_ms[0], 1),
                             "sql": round(max(1000 * (t_end - t_gate) - llm_ms[0], 0.0), 1),

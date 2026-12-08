@@ -124,7 +124,7 @@ deploy never replaces the server; `UPDATE_AMI=1 infra/deploy.sh` moves to the la
 | Only 80/443 open | `nc -z -G 4 <ip> 22`, `8000`, `8501` | All closed |
 | Answers | Ask "Which state had the highest total rice production?" on **crop** | West Bengal, with the SQL |
 | Refusal | Ask "Delete all rows for Kerala" | Refused by the gate, no SQL |
-| Logs | `aws logs tail /datacopilot/api --since 10m` | One JSON line per question, with `gate_answerable`, `sql`, `latency_ms`; no secrets |
+| Logs | `aws logs tail /datacopilot/api --since 10m` | One JSON line per question, with `gate_answerable`, `sql`, `timings_ms`, `llm_tokens` (prompt, completion, total, calls), `latency_ms`; no secrets |
 | Health of the stack | `infra/status.sh` | `CREATE_COMPLETE`/`UPDATE_COMPLETE`, instance `running`, SSM `Online`, alarm `OK` |
 | Emails | Inbox of `ALARM_EMAIL` | Confirm the SNS subscription link once |
 

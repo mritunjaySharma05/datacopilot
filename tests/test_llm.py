@@ -5,7 +5,8 @@ import pytest
 import requests
 
 from datacopilot.pipeline import llm
-from datacopilot.pipeline.llm import GroqProvider, LLMError, LLMRateLimitError, OllamaProvider, describe, get_provider
+from datacopilot.pipeline.llm import (GroqProvider, LLMError, LLMRateLimitError, OllamaProvider, TokenUsage, UsageMeter,
+                                      describe, get_provider, groq_usage, ollama_usage)
 
 SECRET = "gsk_test_secret_123"
 
@@ -193,3 +194,49 @@ def test_batch_retry_handles_rate_limit_then_timeout():
             return "ok"
     slept = []
     assert RateLimitRetry(Mixed(), sleep=slept.append).complete("p") == "ok" and slept == [5.0, 10.0]
+
+
+
+# --- token usage ---
+
+def test_groq_and_ollama_usage_parsing():
+    assert groq_usage({"usage": {"prompt_tokens": 1200, "completion_tokens": 85, "total_tokens": 1285}}) == \
+        TokenUsage(prompt=1200, completion=85)
+    assert groq_usage({"choices": []}) is None and groq_usage({"usage": None}) is None
+    assert ollama_usage({"response": "x", "prompt_eval_count": 900, "eval_count": 40}) == TokenUsage(prompt=900, completion=40)
+    assert ollama_usage({"response": "x"}) is None
+
+
+def test_groq_complete_with_usage(monkeypatch):
+    fake_post(monkeypatch, body={"choices": [{"message": {"content": "SELECT 1"}}],
+                                 "usage": {"prompt_tokens": 10, "completion_tokens": 3}})
+    p = GroqProvider(api_key=SECRET, model="m")
+    assert p.complete_with_usage("q") == ("SELECT 1", TokenUsage(prompt=10, completion=3))
+    assert p.complete("q") == "SELECT 1"
+
+
+def test_ollama_complete_with_usage(monkeypatch):
+    fake_post(monkeypatch, body={"response": "SELECT 1", "prompt_eval_count": 7, "eval_count": 2})
+    assert OllamaProvider().complete_with_usage("q") == ("SELECT 1", TokenUsage(prompt=7, completion=2))
+
+
+def test_usage_meter_adds_calls_and_counts_unreported():
+    class WithUsage:
+        name, model = "g", "m"
+
+        def complete_with_usage(self, prompt):
+            return "SELECT 1", TokenUsage(prompt=100, completion=10)
+
+    class TextOnly:
+        name, model = "t", "m2"
+
+        def complete(self, prompt):
+            return "SELECT 2"
+
+    meter = UsageMeter(WithUsage())
+    assert meter.complete("a") == "SELECT 1" and meter.complete("b") == "SELECT 1"   # first try + retry
+    assert meter.usage.as_dict() == {"prompt": 200, "completion": 20, "total": 220, "calls": 2, "unreported": 0}
+    assert describe(meter) == {"provider": "g", "model": "m"}
+    other = UsageMeter(TextOnly())
+    assert other.complete("a") == "SELECT 2"
+    assert other.usage.as_dict() == {"prompt": 0, "completion": 0, "total": 0, "calls": 1, "unreported": 1}
