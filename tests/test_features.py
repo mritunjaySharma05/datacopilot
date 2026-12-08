@@ -69,7 +69,7 @@ def test_question_type_one_hot(question, expected):
 
 def test_feature_names_and_types():
     out = f("Which state grew the most rice in 2013?")
-    assert tuple(out) == ft.FEATURE_NAMES
+    assert tuple(out) == ft.ALL_FEATURE_NAMES == ft.FEATURE_NAMES + ("n_metric_words", "n_codes", "n_name_words")
     assert all(isinstance(v, float) for v in out.values())
 
 
@@ -172,3 +172,59 @@ def test_column_years_ignores_rare_years():
     conn = duckdb.connect()
     conn.execute("CREATE TABLE t AS SELECT CASE WHEN i = 0 THEN 1990 ELSE 2010 END AS season FROM range(5000) r(i)")
     assert ft.column_years(conn, "t", "season") == [2010]
+
+
+# --- Module 7 options and features ---
+
+def test_default_options_keep_module4_values():
+    q = "What was the yield of rice in Punjab in 2010 (ref AGRI-22)?"
+    old = ft.extract_features(q, SCHEMA, CONTEXT)
+    assert old == ft.extract_features(q, SCHEMA, CONTEXT, ft.FeatureOptions())
+    assert old["n_metric_words"] == 1 and old["n_codes"] == 1 and old["n_name_words"] == 0
+
+
+def test_metric_word_needs_raw_data_in_schema():
+    names = ft.schema_tokens(SCHEMA)
+    assert ft.metric_word("yield", names) and ft.metric_word("yields", names)
+    assert not ft.metric_word("podium", names)            # F1 word, crop schema
+    assert not ft.metric_word("kerala", names)
+
+
+def test_metric_words_option_moves_metric_words_out_of_unmatched():
+    q = "What was the rice yield in Punjab?"
+    off = ft.extract_features(q, SCHEMA, CONTEXT)
+    on = ft.extract_features(q, SCHEMA, CONTEXT, ft.FeatureOptions(metric_words=True))
+    assert off["unmatched_content_words"] == 1 and on["unmatched_content_words"] == 0
+    assert on["schema_overlap"] > off["schema_overlap"]
+
+
+def test_code_tokens_option_ignores_ids_and_codes():
+    q = "Rice area in Punjab in 2010 (ref AGRI2231 x9z)?"
+    assert ft.CODE_RE.findall(q) == ["AGRI2231", "x9z"]
+    off = ft.extract_features(q, SCHEMA, CONTEXT)
+    on = ft.extract_features(q, SCHEMA, CONTEXT, ft.FeatureOptions(code_tokens=True))
+    assert on["n_codes"] == off["n_codes"] == 2
+    assert on["unmatched_content_words"] < off["unmatched_content_words"]
+    assert ft.find_years(q) == [2010]                    # years are not codes
+
+
+def test_split_hyphens_and_fuzzy_cutoff_options():
+    q = "Which is the best-looking state for rice?"
+    assert f(q)["n_opinion_words"] == 0
+    assert ft.extract_features(q, SCHEMA, CONTEXT, ft.FeatureOptions(split_hyphens=True))["n_opinion_words"] == 1
+    typo = "rice in Punjabb and Keralla"                 # 6-letter misspellings
+    strict = ft.extract_features(typo, SCHEMA, CONTEXT, ft.FeatureOptions(fuzzy_cutoff=0.99))
+    loose = ft.extract_features(typo, SCHEMA, CONTEXT, ft.FeatureOptions(fuzzy_cutoff=0.80))
+    assert loose["unmatched_content_words"] < strict["unmatched_content_words"]
+
+
+def test_name_words_come_from_the_value_index():
+    class Index:
+        def lookup(self, question):
+            class M:
+                words = ("kerala",)
+            return [M(), M()]
+
+    ctx = ft.DatasetContext(1997, 2015, CONTEXT.value_tokens, value_index=Index())
+    assert f("Rice in Kerala?", ctx)["n_name_words"] == 1
+    assert ctx == CONTEXT                                # the index does not change equality

@@ -82,6 +82,53 @@ abhi bhi jo unme jinke jin liye karne karke chhod tak beech pehle baad
 HINGLISH_IMPERATIVE_RE = re.compile(
     r"\b(kar do|kar dijiye|kar dena|karo|hata do|hatao|mita do|badal do|daal do|bana do|jod do|khali kar)\b")
 
+# Words for metrics the data can compute although no column has that name (Module 7). Each entry lists
+# schema tokens of which at least one must exist, so a word only counts on a dataset that holds the raw
+# data (e.g. "yield" needs production / area). Written from domain knowledge of cricket, F1, e-commerce
+# and agriculture statistics, not from evaluation questions.
+METRIC_WORDS = {
+    # cricket: from ball-by-ball runs, bowlers, wickets
+    **dict.fromkeys(("six", "sixe", "four", "boundary", "boundarie", "dot", "economy", "strike", "maiden",
+                     "century", "centurie", "fifty", "fiftie", "duck", "hattrick", "hat-trick", "partnership",
+                     "chhakka", "chhakke", "chauka", "chauke", "batter", "batsman", "batsmen", "bowling",
+                     "batting", "dismissal", "dismissed", "conceded", "concede", "scored", "chase", "chased",
+                     "margin", "title", "champion", "final"), ("striker", "bowler", "runs", "run")),
+    # F1: from results, grids, laps, pit stops
+    **dict.fromkeys(("podium", "pole", "dnf", "retirement", "retired", "victory", "victorie", "fastest",
+                     "finish", "finished", "finishe", "led", "lead", "overtake", "gained", "stint", "qualifying",
+                     "sprint", "constructor", "championship", "start", "started"), ("grid", "lap", "position")),
+    # e-commerce: from orders, payments, reviews, items
+    **dict.fromkeys(("revenue", "sale", "gmv", "spend", "spent", "late", "delay", "delayed", "delivery",
+                     "deliverie", "cancel", "cancelled", "canceled", "cancellation", "basket", "repeat", "rating",
+                     "installment", "instalment", "aov", "bought", "purchase", "purchased", "sold", "seller"),
+                    ("order", "payment")),
+    # agriculture: from production and area
+    **dict.fromkeys(("yield", "productivity", "output", "harvest", "cultivated", "cultivation", "grown", "grow",
+                     "acreage", "fasal", "paidawar", "upaj", "kheti", "ugaya", "ugai"), ("production", "area")),
+}
+
+# Codes, ids and references: a token with both letters and digits (R07, AGRI-2231, 2018-Q1, a hex id).
+CODE_RE = re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{2,}\b")
+
+
+@dataclass(frozen=True)
+class FeatureOptions:
+    """Module 7 gate options; the defaults reproduce the Module 4 features exactly.
+
+    metric_words: words in METRIC_WORDS count as matched (not "unmatched content") when the schema has
+        the raw data for them. code_tokens: codes / ids are removed before word matching.
+    split_hyphens: "best-looking" is read as two words. fuzzy_cutoff: spelling tolerance for words of
+        five letters or more ("Alonzo" vs "Alonso").
+    """
+
+    metric_words: bool = False
+    code_tokens: bool = False
+    split_hyphens: bool = False
+    fuzzy_cutoff: float = 0.85
+
+
+DEFAULT_OPTIONS = FeatureOptions()
+
 YEAR_RE = re.compile(r"\b(1[89]\d{2}|20\d{2})\b(?![,.]\d)")
 YEAR_WITH_NEXT_RE = re.compile(r"\b(1[89]\d{2}|20\d{2})\b(?![,.]\d)\s*([A-Za-z]*)")
 NUMBER_RE = re.compile(r"\b\d[\d,.]*\b")
@@ -97,6 +144,9 @@ FEATURE_NAMES = (
     "n_numbers", "n_entities", "n_unmatched_entities", "qtype_how_many", "qtype_which_what",
     "qtype_who", "qtype_when_where", "qtype_yes_no", "qtype_imperative", "hinglish_share",
 )
+# Added in Module 7; a model uses them only if its bundle lists them.
+EXTRA_FEATURE_NAMES = ("n_metric_words", "n_codes", "n_name_words")
+ALL_FEATURE_NAMES = FEATURE_NAMES + EXTRA_FEATURE_NAMES
 
 
 # ------------------------------------------------------------------ context
@@ -108,6 +158,8 @@ class DatasetContext:
     year_min: int | None = None
     year_max: int | None = None
     value_tokens: frozenset = field(default_factory=frozenset)
+    # Optional name-lookup index (value_lookup.ValueIndex) for the n_name_words feature (Module 7).
+    value_index: object | None = field(default=None, compare=False, hash=False, repr=False)
 
 
 def find_years(question: str) -> list[int]:
@@ -191,14 +243,21 @@ def build_context(conn, schema: dict[str, list[dict]], max_distinct: int = MAX_D
 
 # ------------------------------------------------------------------ matching helpers
 
-def _matches(word: str, vocab: set[str] | frozenset, vocab_list: list[str] | None = None) -> bool:
+def _matches(word: str, vocab: set[str] | frozenset, vocab_list: list[str] | None = None,
+             cutoff: float = FUZZY_CUTOFF) -> bool:
     """Exact (stemmed) match, or a close spelling for longer words."""
     w = stem(word)
     if w in vocab:
         return True
     if len(w) >= MIN_FUZZY_LEN and vocab_list is not None:
-        return bool(difflib.get_close_matches(w, vocab_list, n=1, cutoff=FUZZY_CUTOFF))
+        return bool(difflib.get_close_matches(w, vocab_list, n=1, cutoff=cutoff))
     return False
+
+
+def metric_word(word: str, names: set[str]) -> bool:
+    """True if `word` names a metric the dataset can compute (METRIC_WORDS and a required schema token)."""
+    need = METRIC_WORDS.get(stem(word)) or METRIC_WORDS.get(word)
+    return bool(need) and any(n in names for n in need)
 
 
 def entities(question: str) -> list[list[str]]:
@@ -239,18 +298,29 @@ def question_type(question: str) -> dict[str, int]:
 # ------------------------------------------------------------------ main entry point
 
 def extract_features(question: str, schema: dict[str, list[dict]],
-                     context: DatasetContext | None = None) -> dict[str, float]:
-    """Numeric answerability features for one question against one dataset's schema."""
+                     context: DatasetContext | None = None,
+                     options: FeatureOptions = DEFAULT_OPTIONS) -> dict[str, float]:
+    """Numeric answerability features (ALL_FEATURE_NAMES) for one question against one dataset's schema.
+
+    With the default `options` the FEATURE_NAMES values are exactly the Module 4 ones.
+    """
     context = context or DatasetContext(value_tokens=frozenset(sample_tokens(schema)))
     names = schema_tokens(schema)
     names_list, values_list = sorted(names), sorted(context.value_tokens)
-    words = tokenize(question)
+    codes = CODE_RE.findall(question)
+    text = CODE_RE.sub(" ", question) if options.code_tokens else question
+    if options.split_hyphens:
+        text = text.replace("-", " ")
+    words = tokenize(text)
     lower = question.lower()
+    cutoff = options.fuzzy_cutoff
 
     content = [w for w in words if w not in STOPWORDS and w not in ANALYSIS_WORDS and w not in TIME_WORDS
                and w not in DOMAIN_WORDS and w not in HINGLISH_MARKERS and len(w) > 1]
-    in_schema = [w for w in content if _matches(w, names, names_list)]
-    in_values = [w for w in content if _matches(w, context.value_tokens, values_list)]
+    metrics = [w for w in content if metric_word(w, names)]
+    in_schema = [w for w in content if _matches(w, names, names_list, cutoff)
+                 or (options.metric_words and w in metrics)]
+    in_values = [w for w in content if _matches(w, context.value_tokens, values_list, cutoff)]
     unmatched = [w for w in content if w not in in_schema and w not in in_values]
 
     years = find_years(question)
@@ -261,7 +331,8 @@ def extract_features(question: str, schema: dict[str, list[dict]],
 
     ents = entities(question)
     known = names | set(context.value_tokens)
-    unmatched_ents = [e for e in ents if not all(_matches(t, known, values_list) for t in e if t not in DOMAIN_WORDS)]
+    unmatched_ents = [e for e in ents if not all(_matches(t, known, values_list, cutoff) for t in e
+                                                 if t not in DOMAIN_WORDS)]
 
     n_words = len(words)
     features = {
@@ -285,5 +356,10 @@ def extract_features(question: str, schema: dict[str, list[dict]],
         "n_unmatched_entities": len(unmatched_ents),
         **question_type(question),
         "hinglish_share": sum(w in HINGLISH_MARKERS for w in words) / n_words if n_words else 0.0,
+        "n_metric_words": len(metrics),
+        "n_codes": len(codes),
+        # question words the name lookup matched to stored values (0 without an index)
+        "n_name_words": len({w for m in context.value_index.lookup(question) for w in m.words})
+        if context.value_index is not None else 0,
     }
-    return {name: float(features[name]) for name in FEATURE_NAMES}
+    return {name: float(features[name]) for name in ALL_FEATURE_NAMES}

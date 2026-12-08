@@ -136,3 +136,34 @@ def test_predict_answerable_uses_bundle_features_and_threshold():
 def test_deployed_features_leave_out_n_words():
     assert "n_words" in ans.EXCLUDED_FEATURES
     assert ans.DEPLOYED_FEATURES == tuple(f for f in FEATURE_NAMES if f != "n_words")
+
+
+def test_bundle_keeps_feature_options_and_threshold(tmp_path):
+    from datacopilot.pipeline.features import FeatureOptions
+    X, y, _ = synthetic()
+    model = ans.make_estimator("logreg").fit(X, y)
+    opts = FeatureOptions(metric_words=True, fuzzy_cutoff=0.8)
+    path = ans.save_model(model, list(FEATURE_NAMES), {"name": "logreg"}, tmp_path / "a.joblib",
+                          options=opts, threshold=0.55)
+    bundle = ans.load_model(path)
+    assert bundle["threshold"] == 0.55 and ans.bundle_options(bundle) == opts
+    assert ans.bundle_options({"model": model}) == FeatureOptions()      # Module 4 bundles: defaults
+
+
+def test_predict_answerable_uses_bundle_feature_options():
+    from datacopilot.pipeline.features import FeatureOptions
+
+    class Echo:  # P(answerable) = schema_overlap
+        def predict_proba(self, X):
+            p = X["schema_overlap"].to_numpy()
+            return np.column_stack([1 - p, p])
+
+    schema = {"crop_production": [{"name": "crop", "type": "VARCHAR", "samples": []},
+                                  {"name": "production", "type": "DOUBLE", "samples": []},
+                                  {"name": "area", "type": "DOUBLE", "samples": []}]}
+    ctx = DatasetContext(1997, 2015, frozenset())
+    bundle = {"model": Echo(), "feature_names": ["schema_overlap"], "threshold": 0.5}
+    q = "crop yield"
+    plain = ans.predict_answerable(q, schema, ctx, bundle)[1]
+    with_metrics = ans.predict_answerable(q, schema, ctx, {**bundle, "feature_options": {"metric_words": True}})[1]
+    assert plain == 0.5 and with_metrics == 1.0

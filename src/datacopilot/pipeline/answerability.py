@@ -6,7 +6,7 @@ Trained by scripts/train_answerability.py on data/features/answerability_feature
 Model selection uses grouped, stratified 5-fold CV: a Hinglish question and its English
 source share a group, so a translation never sits in a different fold than its original.
 """
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import joblib
@@ -21,7 +21,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
-from datacopilot.pipeline.features import FEATURE_NAMES, DatasetContext, extract_features
+from datacopilot.pipeline.features import FEATURE_NAMES, DatasetContext, FeatureOptions, extract_features
 
 ROOT = Path(__file__).resolve().parents[3]
 MODEL_PATH = ROOT / "models" / "answerability.joblib"
@@ -134,11 +134,20 @@ def feature_weights(model, feature_names: list[str]) -> pd.Series:
     return pd.Series(values, index=feature_names).sort_values(key=abs, ascending=False)
 
 
-def save_model(model, feature_names: list[str], info: dict, path: Path = MODEL_PATH) -> Path:
-    """Save the fitted model with the feature order it expects and training info."""
+def save_model(model, feature_names: list[str], info: dict, path: Path = MODEL_PATH,
+               options: FeatureOptions | None = None, threshold: float = THRESHOLD) -> Path:
+    """Save the fitted model with the feature order, feature options and threshold it expects."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": model, "feature_names": list(feature_names), "threshold": THRESHOLD, **info}, path)
+    bundle = {"model": model, "feature_names": list(feature_names), "threshold": threshold, **info}
+    if options is not None:
+        bundle["feature_options"] = asdict(options)
+    joblib.dump(bundle, path)
     return path
+
+
+def bundle_options(bundle: dict) -> FeatureOptions:
+    """Feature options a bundle was trained with (Module 4 bundles have none: the defaults)."""
+    return FeatureOptions(**bundle.get("feature_options", {}))
 
 
 def load_model(path: Path = MODEL_PATH) -> dict:
@@ -152,7 +161,7 @@ def predict_answerable(question: str, schema: dict[str, list[dict]], context: Da
                        bundle: dict | None = None) -> tuple[bool, float]:
     """(answerable?, P(answerable)) for one question against one dataset's schema."""
     bundle = bundle or load_model()
-    feats = extract_features(question, schema, context)
+    feats = extract_features(question, schema, context, bundle_options(bundle))
     X = pd.DataFrame([[feats[n] for n in bundle["feature_names"]]], columns=bundle["feature_names"])
     prob = float(bundle["model"].predict_proba(X)[0, 1])
     return bool(prob >= bundle.get("threshold", THRESHOLD)), prob
