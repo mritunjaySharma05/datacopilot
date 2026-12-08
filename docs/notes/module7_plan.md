@@ -173,3 +173,15 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
   (`enable_external_access = false`, `lock_configuration = true`). DuckDB queries had no timeout (a
   cross join ran 68 s); now 60 s via `conn.interrupt()`. 31 new tests; no train or dev gold SQL is
   blocked by the new rule.
+- **Token counts (`db39e32`).** Each `/ask` log line and response has `llm_tokens` (prompt, completion,
+  total, calls, unreported), summed over the retry. Groq reports them (e.g. 380 + 165 tokens for a crop
+  question; about 2,300 prompt tokens for Olist, which has the widest schema).
+- **Local functional cases run (2026-12-08)**, local Docker with Groq, the stub LLM for error paths,
+  Streamlit AppTest driving the real UI code: 28 pass, 1 fail (FT-GATE-06, the known false refusal),
+  1 blocked (FT-CSV-01: opening in Excel needs a person, moved to UAT). Three more gate false
+  refusals of ordinary wordings were seen (table of 2024 winners, P 0.45; every 2008 delivery,
+  P 0.36 and 0.19, while another wording scored 0.997); recorded in `test_cases.csv`, not used as
+  tuning data.
+- **Gate dev set written** (`data/questions/module7_gate_dev.jsonl`, 80 questions, provenance in
+  `data/questions/README.md`). **Waiting for the owner's approval before any gate run on it.**
+
