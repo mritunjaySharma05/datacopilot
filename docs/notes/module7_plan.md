@@ -1,6 +1,7 @@
 # Module 7 plan: testing, optimization, documentation, presentation prep
 
-Status: **plan only, nothing run yet** (2026-12-08). The instance stays stopped; it is started only for
+Status (2026-12-08): plan approved; security gaps fixed (`2609d3a`); test plan, test cases and UAT
+materials written (`docs/testing/`). The instance stays stopped; it is started only for
 the cloud test sessions marked "cloud" below and stopped after each.
 
 Deliverables (brief) and where they will live:
@@ -156,9 +157,19 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
 
 ---
 
-## 7. Decisions needed
+## 7. Decisions (2026-12-08)
 
-1. Gate dev set size (~80 suggested) and whether new training questions may also be written (train
-   split only).
-2. UAT: live site (instance running during sessions) or local Docker on your laptop.
-3. Whether to add Groq token counts to the log line (small code change) for the cost table.
+1. Gate dev set of ~80 questions: approved. New training questions allowed, train split only, with
+   provenance recorded.
+2. UAT on the live site; the instance runs only during a UAT window set by the owner, then stopped.
+3. Groq token counts are added to the log line (for the cost table).
+
+## 8. Done so far
+
+- **SEC-D / SEC-G fixed (`2609d3a`).** DuckDB file functions were not blocked on purpose: `read_text('/etc/hosts')`
+  ran on the dataset connection, and the validator rejected it only as an "unknown table" with an empty
+  name; `current_setting(...)` passed. Now the validator rejects table functions, file paths and
+  file / system functions with a clear message, and every DuckDB connection is locked after loading
+  (`enable_external_access = false`, `lock_configuration = true`). DuckDB queries had no timeout (a
+  cross join ran 68 s); now 60 s via `conn.interrupt()`. 31 new tests; no train or dev gold SQL is
+  blocked by the new rule.
