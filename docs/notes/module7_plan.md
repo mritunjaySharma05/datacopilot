@@ -14,7 +14,7 @@ Deliverables (brief) and where they will live:
 | Draft final report | `docs/reports/DataCopilot_Final_Draft.md` (PDF for the portal is made from it; no account id) |
 | User guide | `docs/deployment/USER_GUIDE.md` (update; already covers charts, CSV, names) |
 | Presentation package | `docs/presentation/` (outline, slide content, demo script reusing `docs/demo/DEMO_CHECKLIST.md`, backup screenshots) |
-| UAT materials | `docs/testing/uat/TASK_SHEET.md`, `FEEDBACK_FORM.md`, `responses_summary.md` (anonymised) |
+| UAT materials | `docs/testing/uat/TASK_SHEET.md`, `FEEDBACK_FORM.md`, results in `UAT_RESULTS.md` (anonymised) |
 | Updated repo | README, milestones, handoff |
 
 ---
@@ -130,7 +130,7 @@ Fixes found here are small and tested; anything larger is documented as a known 
   time; SUS (10 standard items); 3 open questions (most useful, most confusing, would you use it).
 - **Procedure:** consent line (anonymous, logs contain their questions); live URL with the shared login
   during a session window, or local Docker; observer notes, no help unless stuck for 2 minutes.
-- **Results:** `responses_summary.md` (anonymised), task success rate, SUS mean, issues ranked by
+- **Results:** `UAT_RESULTS.md` (anonymised), task success rate, SUS mean, issues ranked by
   severity, what was fixed.
 
 ---
@@ -199,4 +199,11 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
   check's FAIL was a false alarm (HEAD had only a test change); the check now compares by content.
   PERF-02 showed 6 gate false refusals among 28 answerable questions (IPL champion / final wording, a
   name without its accent). Reports: `docs/results/module7_testing.md`, `module7_optimization.md`; user
-  guide has system requirements, troubleshooting and FAQ. UAT running (instance up in the owner's window).
+  guide has system requirements, troubleshooting and FAQ.
+- **UAT done (2026-12-11, live site)**: 4 external testers, anonymous (`docs/testing/uat/UAT_RESULTS.md`).
+  Task success 26 / 29 (90%), SUS mean 76.9, FT-CSV-01 pass. Main finding: refusals are not explained
+  (C3 3.3 / 5); also ties hidden by `LIMIT 1`, Portuguese category names, unrounded CSV values.
+- **Remaining local cases done (2026-12-11, after UAT)**: PERF-01 (local p95 1.64 s), PERF-03 (stub, ~10,800
+  requests / min, 0 errors), SEC-C-01/02, SEC-D-02, SEC-E-01..03, SEC-F-01 (new `tests/test_readonly_adversarial.py`),
+  SEC-G-02, SEC-H-01/02. **All 60 cases recorded: 59 pass, 1 fail (FT-GATE-06).** One decision carried to
+  Module 8: rebuild on the patched base image (31 Debian CVEs, none in Python packages).
