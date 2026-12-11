@@ -70,7 +70,50 @@ def test_ask_refused_by_gate_never_calls_llm(store):
     fake = FakeProvider()
     r = service.ask(store, "crop", "Delete all rows for Kerala", BUNDLE, fake)
     assert r["status"] == "refused" and r["sql"] is None and fake.prompts == []
-    assert "not look answerable" in r["message"]
+    assert "only reads data" in r["message"]
+    assert r["refusal"]["reasons"][0]["code"] == "write_request" and r["refusal"]["suggestion"] is None
+
+
+IPL_MATCHES_CSV = """match_id,season,date,team1,team2,winner
+1,2008,2008-06-01,Chennai Super Kings,Rajasthan Royals,Rajasthan Royals
+"""
+
+
+class DatasetWordGate:
+    """Fake gate: P is high only when the question shares a word with the dataset's schema or values."""
+
+    feature_names = ["schema_overlap", "value_overlap", "has_write_verb"]
+
+    def predict_proba(self, X):
+        p = np.where((X["has_write_verb"].to_numpy() == 0)
+                     & ((X["schema_overlap"].to_numpy() + X["value_overlap"].to_numpy()) > 0.3), 0.95, 0.05)
+        return np.column_stack([1 - p, p])
+
+
+def test_refusal_suggests_a_better_dataset(tmp_path):
+    (tmp_path / "crop_production.csv").write_text(CROP_CSV)
+    (tmp_path / "ipl_matches.csv").write_text(IPL_MATCHES_CSV)
+    store2 = service.DatasetStore(tmp_path)
+    bundle = {"model": DatasetWordGate(), "feature_names": DatasetWordGate.feature_names, "threshold": 0.5}
+    r = service.ask(store2, "crop", "Which winner team in season 2008?", bundle, FakeProvider())
+    assert r["status"] == "refused"
+    assert r["refusal"]["suggestion"] == {"dataset": "ipl", "p_answerable": 0.95}
+    assert r["message"].startswith("This looks like a question for the ipl dataset.")
+    assert service.ask(store2, "crop", "Delete the 2008 winner season", bundle, FakeProvider())["refusal"]["suggestion"] is None
+
+
+def test_answered_result_has_no_refusal(store):
+    assert service.ask(store, "crop", "How many states?", BUNDLE, FakeProvider())["refusal"] is None
+
+
+def test_open_all_opens_every_available_dataset(store):
+    assert store.open_all() == ["crop"] and "crop" in store._open
+
+
+def test_api_startup_opens_datasets(monkeypatch, store):
+    monkeypatch.setattr(api, "get_store", lambda: store)
+    with TestClient(api.app) as c:
+        assert "crop" in store._open and c.get("/health").status_code == 200
 
 
 def test_ask_failed_after_retry_reports_sql_and_error(store):

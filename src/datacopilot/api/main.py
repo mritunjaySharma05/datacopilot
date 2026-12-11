@@ -4,6 +4,7 @@ Run locally:
     uvicorn datacopilot.api.main:app --reload --app-dir src
 """
 import time
+from contextlib import asynccontextmanager
 from functools import lru_cache
 
 import requests
@@ -14,8 +15,24 @@ from pydantic import BaseModel, Field
 from datacopilot import request_log, service
 from datacopilot.pipeline.llm import LLMError, LLMRateLimitError, describe, get_provider
 
-app = FastAPI(title="DataCopilot", version="0.5.0")
 logger = request_log.configure()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Open every dataset at start-up (Module 8, D1): refusal suggestions score all four, and the
+    first question after a start no longer waits for a cold open."""
+    start = time.perf_counter()
+    try:
+        opened = get_store().open_all()
+        logger.info("startup", extra={"datasets_opened": opened,
+                                      "latency_ms": round(1000 * (time.perf_counter() - start), 1)})
+    except Exception as err:  # a broken dataset must not stop the API; it fails on use instead
+        logger.warning("startup_open_failed", extra={"error": f"{type(err).__name__}: {err}"})
+    yield
+
+
+app = FastAPI(title="DataCopilot", version="0.8.0", lifespan=lifespan)
 
 
 class AskRequest(BaseModel):
@@ -26,7 +43,7 @@ class AskRequest(BaseModel):
 
 @lru_cache(maxsize=1)
 def get_store() -> service.DatasetStore:
-    """One dataset store per process (datasets open lazily on first question)."""
+    """One dataset store per process (opened at start-up by `lifespan`, or lazily on first use)."""
     return service.DatasetStore()
 
 

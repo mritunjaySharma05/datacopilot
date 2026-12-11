@@ -15,13 +15,14 @@ from typing import Callable
 
 import pandas as pd
 
-from datacopilot.pipeline.answerability import MODEL_PATH, THRESHOLD, load_model, predict_answerable
+from datacopilot.pipeline.answerability import MODEL_PATH, THRESHOLD, bundle_options, load_model, predict_answerable
 from datacopilot.pipeline.evidence import question_evidence
 from datacopilot.pipeline.executor import MAX_ROWS
 from datacopilot.pipeline.explainer import explain
-from datacopilot.pipeline.features import DatasetContext, build_context
+from datacopilot.pipeline.features import DatasetContext, analyse_question, build_context
 from datacopilot.pipeline.llm import LLMProvider, UsageMeter, describe, get_provider
 from datacopilot.pipeline.profiler import get_schema, get_sqlite_schema
+from datacopilot.pipeline.refusal import refusal_message, refusal_reasons, suggest_dataset
 from datacopilot.pipeline.runner import SQLAttemptError, answer
 from datacopilot.pipeline.sql_generator import generate_sql
 from datacopilot.pipeline.value_lookup import ValueIndex, build_index
@@ -70,6 +71,15 @@ class DatasetStore:
             return (self.processed_dir / "olist.sqlite").is_file()
         return any(self.processed_dir.glob(CSV_GLOB[name]))
 
+    def open_all(self) -> list[str]:
+        """Open every available dataset now (API start-up), so no question waits for a cold open."""
+        opened = []
+        for name in DATASETS:
+            if self.available(name):
+                self.get(name)
+                opened.append(name)
+        return opened
+
     def list(self) -> list[dict]:
         return [{"name": n, "dialect": DIALECT[n], "available": self.available(n)} for n in DATASETS]
 
@@ -103,6 +113,22 @@ def mark_used_hints(hints: list[dict], sql: str | None) -> list[dict]:
     return hints
 
 
+def refusal_info(store: DatasetStore, dataset: str, question: str, p: float, bundle: dict) -> dict:
+    """Reasons for a refusal and, if another available dataset fits much better, a suggestion."""
+    ds = store.get(dataset)
+    reasons = refusal_reasons(analyse_question(question, ds.schema, ds.context, bundle_options(bundle)),
+                              dataset, question)
+    scores = {dataset: p}
+    for name in DATASETS:
+        if name != dataset and store.available(name):
+            other = store.get(name)
+            scores[name] = predict_answerable(question, other.schema, other.context, bundle)[1]
+    suggestion = suggest_dataset(scores, dataset, reasons=reasons)
+    return {"message": refusal_message(dataset, reasons, suggestion),
+            "reasons": [r.as_dict() for r in reasons],
+            "suggestion": {"dataset": suggestion[0], "p_answerable": round(suggestion[1], 4)} if suggestion else None}
+
+
 def ask(
     store: DatasetStore,
     dataset: str,
@@ -125,12 +151,14 @@ def ask(
     provider = meter
     t_open = clock()
     answerable, p = predict_answerable(question, ds.schema, ds.context, bundle)
+    refusal = None if answerable else refusal_info(store, dataset, question, p, bundle)
     t_gate = clock()
     result = {"request_id": uuid.uuid4().hex[:12], "dataset": dataset, "question": question,
               "gate": {"answerable": answerable, "p_answerable": round(p, 4),
                        "threshold": bundle.get("threshold", THRESHOLD)},
               "llm": describe(provider), "sql": None, "columns": [], "rows": [], "row_count": 0,
-              "truncated": False, "error": None, "hints": [], "chart": None, "summary": None}
+              "truncated": False, "error": None, "hints": [], "chart": None, "summary": None,
+              "refusal": None}
     llm_ms = [0.0]
 
     def timed_generate(*args, **kwargs) -> str:
@@ -141,9 +169,7 @@ def ask(
             llm_ms[0] += 1000 * (clock() - start)
 
     if not answerable:
-        result.update(status="refused",
-                      message=f"This question does not look answerable from the {dataset} data "
-                              f"(P(answerable) = {p:.2f}), so no SQL was run.")
+        result.update(status="refused", message=refusal.pop("message"), refusal=refusal)
     else:
         evidence, matches = question_evidence(dataset, question, ds.index)
         result["hints"] = [{"words": list(m.words), "value": m.value, "rows": m.rows} for m in matches]

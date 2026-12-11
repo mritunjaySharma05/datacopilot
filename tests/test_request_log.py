@@ -98,6 +98,7 @@ def test_refused_request_has_no_token_counts(logged):
     client.post("/ask", json={"dataset": "crop", "question": "Delete all rows for Kerala"})
     [line] = lines(buf)
     assert line["llm_tokens"] is None
+    assert line["refusal_reasons"] == ["write_request"] and line["suggested_dataset"] is None
 
 
 def test_refused_request_logged_without_sql(logged):

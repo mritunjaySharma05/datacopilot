@@ -74,12 +74,15 @@ def ask_record(result: dict | None, *, dataset: str, question: str, http_status:
     r = result or {}
     gate = r.get("gate") or {}
     llm = r.get("llm") or {}
+    refusal = r.get("refusal") or {}
     return {
         "request_id": r.get("request_id"), "http_status": http_status,
         "dataset": dataset, "question": question,
         "status": r.get("status", "error"),
         "gate_answerable": gate.get("answerable"), "p_answerable": gate.get("p_answerable"),
         "sql": r.get("sql"), "row_count": r.get("row_count"),
+        "refusal_reasons": [x["code"] for x in refusal.get("reasons", [])] or None,
+        "suggested_dataset": (refusal.get("suggestion") or {}).get("dataset"),
         "error": error if error is not None else r.get("error"),
         "llm_provider": llm.get("provider"), "llm_model": llm.get("model"),
         "llm_tokens": r.get("llm_tokens"),
