@@ -48,7 +48,7 @@ Chatbots answer data questions, but they can invent numbers that look right, and
 > [!NOTE]
 > Works on four real datasets: Brazilian e-commerce (olist), IPL cricket, Formula 1, and Indian crop production. Questions can be in English or Hinglish, for example *"Kerala mein kitne districts hain?"*
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## How it works
 
@@ -75,7 +75,7 @@ flowchart LR
 | **Database** | DuckDB (SQLite for olist): read-only, 60 s timeout, 1,000-row cap; DuckDB external access off |
 | **Answer** | A number, chart or table, with the SQL, matched names and CSV export |
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Results
 
@@ -93,7 +93,7 @@ flowchart LR
 > [!TIP]
 > Non-significant results are reported too: BIRD 52.3% vs 51.0% (p = 0.125), and a retrained gate that was tested and not deployed. The test set was never used for tuning; the held-out set was used once for one modelling decision, so its number is treated as optimistic.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Features
 
@@ -110,7 +110,7 @@ flowchart LR
 | Refusal reasons and dataset suggestions | Planned |
 | File upload, PostgreSQL | Out of scope |
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Built with
 
@@ -140,7 +140,7 @@ flowchart LR
 
 </details>
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Quick start
 
@@ -184,7 +184,7 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 > [!IMPORTANT]
 > Keys and passwords live only in `.env`, which is never committed.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Roadmap
 
@@ -203,7 +203,7 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 
 See [milestones](docs/planning/milestones.md) for details.
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Documentation
 
@@ -237,7 +237,7 @@ datacopilot/
 
 </details>
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Contact
 
@@ -249,7 +249,7 @@ datacopilot/
 
 Project link: [github.com/mritunjaySharma05/datacopilot](https://github.com/mritunjaySharma05/datacopilot)
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Acknowledgments
 
@@ -261,7 +261,7 @@ Project link: [github.com/mritunjaySharma05/datacopilot](https://github.com/mrit
 - [BIRD text-to-SQL benchmark](https://bird-bench.github.io/)
 - [Best-README-Template](https://github.com/othneildrew/Best-README-Template)
 
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ---
 
