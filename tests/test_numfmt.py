@@ -39,3 +39,13 @@ def test_numpy_and_decimal_values():
     assert fmt_number(decimal.Decimal("1234.567"), 2) == "1,234.57"
     assert fmt_number(2 ** 60, 0) == f"{2 ** 60:,}"        # big ints keep every digit
     assert fmt_number(-0.4, 0) == "0"
+
+
+def test_round_value_and_raw_columns():
+    from datacopilot.numfmt import is_number, is_raw_column, round_value
+    assert round_value(67305067.7, 0) == 67305068 and isinstance(round_value(67305067.7, 0), int)
+    assert round_value(2.456, 2) == 2.46 and round_value(12345678901234567, 0) == 12345678901234567
+    assert round_value("Kerala", 0) == "Kerala" and round_value(None, 2) is None and round_value(True, 0) is True
+    assert is_raw_column("crop_year") and is_raw_column("seller_id") and is_raw_column("season")
+    assert not is_raw_column("total_production")
+    assert is_number(2.5) and not is_number("2.5") and not is_number(float("nan")) and not is_number(True)

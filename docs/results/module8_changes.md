@@ -74,3 +74,19 @@ Messages for the Module 7 and UAT refusals (crop, olist, f1 and ipl):
   PERF-03, cold opens) to 20 ms.
 - The cloud (x86) figure in Module 7 was about 465 MiB with all four in use. It is rechecked with
   `docker stats` after the Monday redeploy.
+
+## I-13: CSV rounded as shown on screen
+
+**What changed**
+- `csv_export.to_csv_bytes(columns, rows, rounded=True)` rounds each number column with the screen's
+  rule (`numfmt.column_decimals`: 0 or 2 decimals per column).
+- Values stay numbers, with no thousands separators, so a spreadsheet can still add them.
+- Year, season, date, month and id columns stay as stored. That rule moved from `table_view` to
+  `numfmt.is_raw_column`, so the table and the CSV share it.
+- Text columns, text and number mixed in one column, and NULL / NaN are left alone. The formula-injection
+  guard still applies.
+- **UI (D2):** "Download CSV" gives the rounded file. A smaller "Exact values" button gives the unrounded
+  file (`..._exact.csv`), byte for byte as before.
+
+**Check:** tests only, no LLM. The UAT example `67305067.70000000` is now `67305068` in the rounded file,
+and stays `67305067.7` in the exact one.

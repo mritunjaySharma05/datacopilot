@@ -74,8 +74,15 @@ if st.button("Ask", type="primary", disabled=not question.strip()):
                           if result["truncated"] else ""))
             st.dataframe(table_view.display_table(result["columns"], result["rows"]), hide_index=True)
             if result["rows"]:
-                st.download_button("Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
-                                   file_name=csv_export.file_name(result["dataset"]), mime="text/csv")
+                csv_cols = st.columns([1, 1, 4])
+                csv_cols[0].download_button(
+                    "Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"], rounded=True),
+                    file_name=csv_export.file_name(result["dataset"]), mime="text/csv",
+                    help="Numbers rounded as shown on screen")
+                csv_cols[1].download_button(
+                    "Exact values", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
+                    file_name=csv_export.file_name(result["dataset"], exact=True), mime="text/csv",
+                    help="Every value exactly as the database returned it", type="tertiary")
         if result.get("hints"):
             st.caption("Names matched in the data: " + charts.hints_text(result["hints"]))
     if result.get("sql"):

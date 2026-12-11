@@ -8,9 +8,17 @@ always. No pandas, because the UI image ships only the UI package and this file.
 """
 import decimal
 import math
+import re
 from collections.abc import Iterable
 
 LARGE = 100_000
+# Columns shown as stored, never rounded or given separators: years, seasons, dates, months and ids.
+RAW_NAMES = re.compile(r"(year|season|date|month|(^|_)id$|^id$|_no$|^no$)", re.IGNORECASE)
+
+
+def is_raw_column(name: object) -> bool:
+    """True for a column whose numbers are labels (year, season, date, id), not quantities."""
+    return bool(RAW_NAMES.search(str(name)))
 
 
 def _number(value) -> float | None:
@@ -24,6 +32,11 @@ def _number(value) -> float | None:
             return None
         return f if math.isfinite(f) else None
     return None
+
+
+def is_number(value) -> bool:
+    """True for a finite number (not text, a boolean, NULL, NaN or infinity)."""
+    return _number(value) is not None
 
 
 def column_decimals(values: Iterable) -> int:
@@ -43,6 +56,20 @@ def fmt_number(value, decimals: int) -> str:
         exact_int = isinstance(value, int) or getattr(getattr(value, "dtype", None), "kind", "") in ("i", "u")
         return f"{int(value):,}" if exact_int else f"{round(f):,}"   # ints keep every digit
     return f"{f:,.{decimals}f}"
+
+
+def round_value(value, decimals: int):
+    """The number rounded to `decimals` (0 or 2), still a number; non-numbers unchanged.
+
+    Integers keep every digit; a whole-number result is an int, so a CSV shows 67305068, not 67305068.0.
+    """
+    f = _number(value)
+    if f is None:
+        return value
+    if decimals == 0:
+        exact_int = isinstance(value, int) or getattr(getattr(value, "dtype", None), "kind", "") in ("i", "u")
+        return int(value) if exact_int else int(round(f))
+    return round(f, decimals)
 
 
 def column_formatter(values: Iterable):

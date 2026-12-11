@@ -137,7 +137,8 @@ def test_app_offers_csv_download_of_all_rows(fake_api):
     at.text_area[0].input("How many?").run()
     at.button[0].click().run()
     buttons = at.get("download_button")
-    assert len(buttons) == 1 and "Download CSV" in str(buttons[0].proto.label)
+    assert len(buttons) == 2 and "Download CSV" in str(buttons[0].proto.label)   # rounded first (D2)
+    assert "Exact values" in str(buttons[1].proto.label)
 
 
 def test_app_no_download_for_refused_question(monkeypatch):
