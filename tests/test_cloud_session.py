@@ -39,8 +39,8 @@ class FakeRun:
 
 
 def test_redact_replaces_longest_first_and_skips_empty():
-    hidden = {"account-id": "123456789012", "bucket": "datacopilot-123456789012-apse2", "groq_api_key": None}
-    text = "s3://datacopilot-123456789012-apse2/x and 123456789012"
+    hidden = {"account-id": "ACCT-EXAMPLE", "bucket": "datacopilot-ACCT-EXAMPLE-apse2", "groq_api_key": None}
+    text = "s3://datacopilot-ACCT-EXAMPLE-apse2/x and ACCT-EXAMPLE"
     assert cs.redact(text, hidden) == "s3://<bucket>/x and <account-id>"
 
 
