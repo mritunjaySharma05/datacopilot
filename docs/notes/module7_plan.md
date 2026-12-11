@@ -194,3 +194,9 @@ refusals on the test split (Module 4, `docs/results/gate.md`).
   (deploy check, FT-API-01, SEC-A-01/02/03, SEC-B-01/02, e2e, PERF-02/04/05/06, SEC-I-01) in one ~30-minute
   run; `scripts/perf_check.py` also covers the local PERF-01 / PERF-03.
 
+- **Cloud session done (2026-12-11, 08:22-08:44 UTC, images `cf79ce7`)**: 12 cloud cases pass
+  (FT-UI-01 over HTTP, FT-API-01, PERF-02/04/05/06, SEC-A-01/02/03, SEC-B-01/02, SEC-I-01) and e2e 7 / 7. The deploy
+  check's FAIL was a false alarm (HEAD had only a test change); the check now compares by content.
+  PERF-02 showed 6 gate false refusals among 28 answerable questions (IPL champion / final wording, a
+  name without its accent). Reports: `docs/results/module7_testing.md`, `module7_optimization.md`; user
+  guide has system requirements, troubleshooting and FAQ. UAT running (instance up in the owner's window).
