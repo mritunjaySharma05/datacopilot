@@ -4,6 +4,8 @@
 
 <img src="docs/assets/datacopilot_banner.png" alt="DataCopilot: ask your data in English or Hinglish and get answers you can check" width="100%">
 
+<img src="docs/assets/datacopilot_typing.svg" alt="Example questions typed in English and Hinglish, with their answers" width="100%">
+
 ![Python](https://img.shields.io/badge/Python-3.13-2b4c7e?style=for-the-badge&logo=python&logoColor=white)
 ![DuckDB](https://img.shields.io/badge/DuckDB-SQL-2b4c7e?style=for-the-badge&logo=duckdb&logoColor=white)
 ![AWS](https://img.shields.io/badge/AWS-Deployed-2b4c7e?style=for-the-badge&logo=amazonwebservices&logoColor=white)
@@ -52,19 +54,7 @@ Chatbots answer data questions, but they can invent numbers that look right, and
 
 ## How it works
 
-```mermaid
-flowchart LR
-    Q[Question] --> G{Gate}
-    G -->|answerable| C[Context]
-    G -->|refused| R[Refusal]
-    C --> L[LLM writes SQL]
-    L --> V[Validator]
-    V --> D[(Database)]
-    D --> A[Answer + SQL]
-    style G fill:#2b4c7e,color:#fff
-    style D fill:#a8480c,color:#fff
-    style R fill:#6b7280,color:#fff
-```
+<img src="docs/assets/datacopilot_pipeline.svg" alt="Animated pipeline: question, gate, LLM writes SQL, validator, database computes, answer" width="100%">
 
 | Step | What happens |
 |---|---|
