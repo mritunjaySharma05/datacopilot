@@ -10,14 +10,26 @@ Each question runs twice through the SQL step the API uses (domain notes + name 
 one retry), without the gate (as in the Module 6 dev evaluation):
   before  Module 7 behaviour: no TIE_RULE in the prompt, no olist note
   after   Module 8: TIE_RULE and the olist note
-Runs are paced under the Groq per-minute token budget; 429s are waited out (RateLimitRetry).
+Runs are paced under the Groq per-minute token budget; short 429s are waited out (RateLimitRetry).
+Groq's free plan also caps tokens per day (200,000, rolling 24 h): a 429 asking to wait more than
+DAILY_CAP_WAIT_S stops the run cleanly; every record is already in the CSV, so --resume continues it.
+
+Modes:
+  both         every question in both arms
+  after-first  every question with the Module 8 prompt; the Module 7 prompt only where that answer is
+               wrong (to tell a regression from a question that was always wrong). Same ship rule:
+               nothing right before is wrong after. About half the tokens of "both".
 
     python scripts/eval_module8.py --out docs/results/module8_eval.md
+    python scripts/eval_module8.py --mode after-first --seed-log data/results/module8_eval_run.log \
+        --resume data/results/module8_eval.csv --out docs/results/module8_eval.md
     python scripts/eval_module8.py --limit 3          # smoke test
 """
 import argparse
 import contextlib
+import csv
 import json
+import re
 import sys
 import time
 from datetime import datetime
@@ -35,6 +47,70 @@ from datacopilot.pipeline import domain_notes, sql_generator  # noqa: E402
 DEV_FILES = (ROOT / "data" / "questions" / "module6_dev.jsonl", ROOT / "data" / "questions" / "module7_gate_dev.jsonl")
 OUT_DIR = ROOT / "data" / "results"
 ARMS = ("before", "after")
+DAILY_CAP_WAIT_S = 300   # a 429 asking to wait longer than this is the daily token cap, not the minute one
+FIELDS = ["kind", "id", "dataset", "question", "arm", "sql", "strict", "relaxed", "error", "tokens", "seconds", "source"]
+LOG_LINE = re.compile(r"^\d+/\d+ (?P<id>.+?): before (?P<before>True|False), after (?P<after>True|False)$")
+
+
+class DailyCapReached(Exception):
+    """Groq's tokens-per-day cap: stop the run (records so far are saved) and resume later."""
+
+
+class DailyCapGuard:
+    """Wraps the Groq provider: turns a long-wait 429 into DailyCapReached so RateLimitRetry doesn't wait it out."""
+
+    def __init__(self, inner, max_wait_s: float = DAILY_CAP_WAIT_S):
+        self.inner, self.max_wait_s = inner, max_wait_s
+        self.name, self.model = inner.name, inner.model
+
+    def _check(self, err):
+        from datacopilot.pipeline.llm import LLMRateLimitError
+        if isinstance(err, LLMRateLimitError) and (err.retry_after_s or 0) > self.max_wait_s:
+            raise DailyCapReached(f"Groq asks to wait {err.retry_after_s:.0f} s (daily token cap)") from err
+        raise err
+
+    def complete(self, prompt: str) -> str:
+        try:
+            return self.inner.complete(prompt)
+        except Exception as err:   # noqa: BLE001 (re-raised unless it is the daily cap)
+            self._check(err)
+
+    def complete_with_usage(self, prompt: str):
+        if not hasattr(self.inner, "complete_with_usage"):
+            return self.complete(prompt), None
+        try:
+            return self.inner.complete_with_usage(prompt)
+        except Exception as err:   # noqa: BLE001
+            self._check(err)
+
+
+def seed_from_log(path: Path, items: dict[str, tuple]) -> list[dict]:
+    """Records from a stopped run's progress lines ("n/N id: before X, after Y"); strict only, no SQL."""
+    out = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        m = LOG_LINE.match(line.strip())
+        if not m or m["id"] not in items:
+            continue
+        kind, dataset, question = items[m["id"]]
+        for a in ARMS:
+            ok = m[a] == "True"
+            out.append({"kind": kind, "id": m["id"], "dataset": dataset, "question": question, "arm": a,
+                        "sql": "", "strict": ok, "relaxed": ok if ok else False, "error": "", "tokens": 0,
+                        "seconds": 0.0, "source": f"log:{Path(path).name}"})
+    return out
+
+
+def plan_runs(items: list[tuple], done: set[tuple[str, str]], mode: str,
+              after_strict: dict[str, bool]) -> list[tuple[tuple, str]]:
+    """(item, arm) pairs still to run. after-first: phase 1 'after' for all; 'before' only where after is wrong."""
+    if mode == "both":
+        return [(it, a) for it in items for a in ARMS if (it[1], a) not in done]
+    if mode != "after-first":
+        raise ValueError(mode)
+    todo = [(it, "after") for it in items if (it[1], "after") not in done]
+    todo += [(it, "before") for it in items
+             if (it[1], "before") not in done and after_strict.get(it[1]) is False]
+    return todo
 
 
 def _flat(rows: list[list]) -> list[str]:
@@ -132,45 +208,85 @@ def compare(records: pd.DataFrame) -> dict:
         out[a] = {"dev_n": len(dev), "strict": int(dev.strict.sum()), "relaxed": int(dev.relaxed.sum()),
                   "probes_n": len(probes), "probes_ok": int(probes.strict.sum())}
     wide = records.pivot_table(index=["kind", "id"], columns="arm", values="strict", aggfunc="first")
-    out["regressions"] = sorted(i for (_, i), row in wide.iterrows() if row.get("before") and not row.get("after"))
-    out["gains"] = sorted(i for (_, i), row in wide.iterrows() if row.get("after") and not row.get("before"))
+    def val(row, arm):   # True / False, or None when that arm was not run (after-first mode)
+        v = row.get(arm)
+        return None if v is None or v != v else bool(v)
+    out["regressions"] = sorted(i for (_, i), row in wide.iterrows()
+                                if val(row, "before") is True and val(row, "after") is False)
+    out["gains"] = sorted(i for (_, i), row in wide.iterrows()
+                          if val(row, "after") is True and val(row, "before") is False)
+    out["missing_after"] = sorted(i for (_, i), row in wide.iterrows() if val(row, "after") is None)
     tie = records[(records.arm == "after") & (records.id.str.startswith("tie:"))]
     out["tie_probe"] = bool(len(tie)) and bool(tie.strict.all())
-    out["ship"] = not out["regressions"] and out["tie_probe"]
+    # A question only in "after" that is wrong there needs its "before" run to tell a regression apart.
+    out["unresolved"] = sorted(i for (_, i), row in wide.iterrows()
+                               if val(row, "after") is False and val(row, "before") is None)
+    out["ship"] = not out["regressions"] and not out["unresolved"] and not out["missing_after"] and out["tie_probe"]
     return out
 
 
-def report(records: pd.DataFrame, summary: dict) -> str:
+def _mark(v) -> str:
+    return "-" if v is None or v != v else ("ok" if bool(v) else "no")
+
+
+def report(records: pd.DataFrame, summary: dict, mode: str = "both") -> str:
     b, a = summary["before"], summary["after"]
     lines = ["# Module 8: tie rule (I-11) and olist category note (I-12), before / after (Groq)", "",
-             "SQL step only (no gate), as in the Module 6 dev evaluation; dev, demo, e2e and UAT questions only.", "",
-             "| | before (Module 7) | after (Module 8) |", "|---|---|---|",
-             f"| Dev questions, strict ({b['dev_n']}) | {b['strict']} | {a['strict']} |",
-             f"| Dev questions, relaxed | {b['relaxed']} | {a['relaxed']} |",
-             f"| Probes passed ({b['probes_n']}) | {b['probes_ok']} | {a['probes_ok']} |", "",
-             f"- Right before, wrong after (strict): **{', '.join(summary['regressions']) or 'none'}**",
-             f"- Wrong before, right after (strict): {', '.join(summary['gains']) or 'none'}",
-             f"- Tie probe (UAT \"most trophies\" returns MI and CSK): **{'pass' if summary['tie_probe'] else 'FAIL'}**",
-             f"- Ship rule (no regression and the tie probe passes): **{'met' if summary['ship'] else 'NOT met'}**", "",
-             "## Probes", "", "| Probe | before | after | after SQL |", "|---|---|---|---|"]
+             "SQL step only (no gate), as in the Module 6 dev evaluation; dev, demo, e2e and UAT questions only.", ""]
+    if mode == "after-first":
+        lines += ["Mode **after-first** (Groq free-plan daily token cap): every question ran with the Module 8 "
+                  "prompt; the Module 7 prompt ran only where that answer was wrong, plus the questions that "
+                  "had already run both arms before the cap stopped the first run. \"before\" totals therefore "
+                  "cover fewer questions than \"after\".", ""]
+    lines += ["| | before (Module 7) | after (Module 8) |", "|---|---|---|",
+              f"| Dev questions run | {b['dev_n']} | {a['dev_n']} |",
+              f"| ... strict correct | {b['strict']} | {a['strict']} |",
+              f"| ... relaxed correct | {b['relaxed']} | {a['relaxed']} |",
+              f"| Probes run / passed | {b['probes_n']} / {b['probes_ok']} | {a['probes_n']} / {a['probes_ok']} |", "",
+              f"- Right before, wrong after (strict): **{', '.join(summary['regressions']) or 'none'}**",
+              f"- Wrong before, right after (strict): {', '.join(summary['gains']) or 'none'}",
+              f"- Wrong after with no before run yet (unresolved): {', '.join(summary['unresolved']) or 'none'}",
+              f"- Not yet run with the new prompt: {', '.join(summary['missing_after']) or 'none'}",
+              f"- Tie probe (UAT \"most trophies\" returns MI and CSK): **{'pass' if summary['tie_probe'] else 'FAIL'}**",
+              f"- Ship rule (no regression, nothing unresolved, tie probe passes): "
+              f"**{'met' if summary['ship'] else 'NOT met'}**", "",
+              "## Probes", "", "| Probe | before | after | after SQL |", "|---|---|---|---|"]
     probes = records[records.kind == "probe"]
     for pid in dict.fromkeys(probes.id):
         r = probes[probes.id == pid].set_index("arm")
-        sql = str(r.loc["after", "sql"]).replace("\n", " ").replace("|", "\\|")
-        lines.append(f"| {pid} | {'ok' if r.loc['before', 'strict'] else 'no'} | "
-                     f"{'ok' if r.loc['after', 'strict'] else 'no'} | `{sql}` |")
-    changed = records[records.kind == "dev"].pivot_table(index="id", columns="arm", values="strict", aggfunc="first")
-    changed = changed[changed["before"] != changed["after"]]
-    if len(changed):
-        lines += ["", "## Dev questions whose strict result changed", "", "| id | before | after |", "|---|---|---|"]
-        lines += [f"| {i} | {bool(r['before'])} | {bool(r['after'])} |" for i, r in changed.iterrows()]
+        get = lambda arm, col: r.loc[arm, col] if arm in r.index and col in r.columns else None   # noqa: E731
+        sql = str(get("after", "sql") or "").replace("\n", " ").replace("|", "\\|")
+        lines.append(f"| {pid} | {_mark(get('before', 'strict'))} | {_mark(get('after', 'strict'))} | `{sql}` |")
+    dev = records[records.kind == "dev"].pivot_table(index="id", columns="arm", values="strict", aggfunc="first")
+    if {"before", "after"} <= set(dev.columns):
+        both = dev.dropna(subset=["before", "after"])
+        changed = both[both["before"] != both["after"]]
+        if len(changed):
+            lines += ["", "## Dev questions whose strict result changed", "", "| id | before | after |", "|---|---|---|"]
+            lines += [f"| {i} | {bool(r['before'])} | {bool(r['after'])} |" for i, r in changed.iterrows()]
     return "\n".join(lines) + "\n"
+
+
+def load_records(path: Path | None) -> list[dict]:
+    """Records saved by an earlier (stopped) run, so it can be resumed."""
+    if not path or not Path(path).exists():
+        return []
+    df = pd.read_csv(path, keep_default_na=False)
+    out = []
+    for r in df.to_dict("records"):
+        for col in ("strict", "relaxed"):
+            r[col] = str(r[col]).strip().lower() == "true"
+        out.append(r)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--limit", type=int, help="only the first N dev questions and N probes (smoke test)")
     parser.add_argument("--tokens-per-min", type=int, default=6000)
+    parser.add_argument("--mode", choices=("both", "after-first"), default="both")
+    parser.add_argument("--resume", type=Path, help="CSV to continue (and append to); created if missing")
+    parser.add_argument("--seed-log", type=Path, help="progress log of a stopped run (results without SQL)")
     parser.add_argument("--out", type=Path, help="Markdown report")
     args = parser.parse_args(argv)
 
@@ -182,53 +298,89 @@ def main(argv: list[str] | None = None) -> int:
     from eval_questions import result_rows, score
     from perf_check import TokenPacer
 
-    store = service.DatasetStore()
-    store.open_all()
-    provider = RateLimitRetry(get_provider())
-    pacer = TokenPacer(args.tokens_per_min)
     dev = load_dev()[: args.limit] if args.limit else load_dev()
     probes = PROBES[: args.limit] if args.limit else PROBES
     items = [("dev", r["id"], r["dataset"], r["question"], r) for r in dev] + \
             [("probe", name, ds, q, check) for name, ds, q, check in probes]
-    records, stamp = [], datetime.now().strftime("%Y%m%d_%H%M%S")
-    for n, (kind, qid, dataset, question, extra) in enumerate(items, 1):
+    csv_path = args.resume or OUT_DIR / f"module8_eval_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    records = load_records(csv_path)
+    if args.seed_log:
+        have = {(r["id"], r["arm"]) for r in records}
+        seeded = [r for r in seed_from_log(args.seed_log, {it[1]: (it[0], it[2], it[3]) for it in items})
+                  if (r["id"], r["arm"]) not in have]
+        records += seeded
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        with open(csv_path, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS)
+            if f.tell() == 0:
+                w.writeheader()
+            w.writerows(seeded)
+        print(f"seeded {len(seeded)} records from {args.seed_log}", flush=True)
+
+    store = service.DatasetStore()
+    store.open_all()
+    provider = RateLimitRetry(DailyCapGuard(get_provider()))
+    pacer = TokenPacer(args.tokens_per_min)
+
+    def run_one(item, a) -> dict:
+        kind, qid, dataset, question, extra = item
         ds = store.get(dataset)
-        for a in ARMS:
-            with arm(a):
-                evidence, _ = question_evidence(dataset, question, ds.index)
-                meter = UsageMeter(provider)
-                pacer.acquire()
-                start = time.monotonic()
-                rec = {"kind": kind, "id": qid, "dataset": dataset, "question": question, "arm": a,
-                       "sql": "", "strict": False, "relaxed": False, "error": ""}
-                try:
-                    with ds.lock:
-                        sql, df = answer(ds.conn, question, ds.schema,
-                                         lambda *x, **k: sql_generator.generate_sql(*x, provider=meter, **k),
-                                         evidence=evidence, dialect=DIALECT[dataset])
-                    rows = result_rows(df)
-                    rec["sql"] = sql
-                    if kind == "dev":
-                        rec["strict"], rec["relaxed"] = score(extra, rows)
-                    else:
-                        rec["strict"] = rec["relaxed"] = bool(extra(rows))
-                except SQLAttemptError as err:
-                    rec.update(sql=err.sql or "", error=str(err)[:300])
-                pacer.record(meter.usage.total if meter.usage.calls else None)
-                rec["tokens"] = meter.usage.total
-                rec["seconds"] = round(time.monotonic() - start, 2)
-            records.append(rec)
-        print(f"{n}/{len(items)} {qid}: before {records[-2]['strict']}, after {records[-1]['strict']}", flush=True)
-    df = pd.DataFrame(records)
+        with arm(a):
+            evidence, _ = question_evidence(dataset, question, ds.index)
+            meter = UsageMeter(provider)
+            pacer.acquire()
+            start = time.monotonic()
+            rec = {"kind": kind, "id": qid, "dataset": dataset, "question": question, "arm": a,
+                   "sql": "", "strict": False, "relaxed": False, "error": "", "source": "run"}
+            try:
+                with ds.lock:
+                    sql, df = answer(ds.conn, question, ds.schema,
+                                     lambda *x, **k: sql_generator.generate_sql(*x, provider=meter, **k),
+                                     evidence=evidence, dialect=DIALECT[dataset])
+                rows = result_rows(df)
+                rec["sql"] = sql
+                if kind == "dev":
+                    rec["strict"], rec["relaxed"] = score(extra, rows)
+                else:
+                    rec["strict"] = rec["relaxed"] = bool(extra(rows))
+            except SQLAttemptError as err:
+                rec.update(sql=err.sql or "", error=str(err)[:300])
+            pacer.record(meter.usage.total if meter.usage.calls else None)
+            rec["tokens"] = meter.usage.total
+            rec["seconds"] = round(time.monotonic() - start, 2)
+        return rec
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    csv_path = OUT_DIR / f"module8_eval_{stamp}.csv"
-    df.to_csv(csv_path, index=False)
+    stopped = None
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        if f.tell() == 0:
+            w.writeheader()
+        for _phase in range(2):   # after-first: phase 2 runs "before" for answers that phase 1 got wrong
+            done = {(r["id"], r["arm"]) for r in records}
+            after_strict = {r["id"]: bool(r["strict"]) for r in records if r["arm"] == "after"}
+            todo = plan_runs(items, done, args.mode, after_strict)
+            for n, (item, a) in enumerate(todo, 1):
+                try:
+                    rec = run_one(item, a)
+                except DailyCapReached as err:
+                    stopped = str(err)
+                    break
+                records.append(rec)
+                w.writerow({k: rec.get(k, "") for k in FIELDS})
+                f.flush()
+                print(f"{n}/{len(todo)} {item[1]} [{a}]: {rec['strict']} ({rec['tokens']} tokens)", flush=True)
+            if stopped or args.mode == "both":
+                break
+    df = pd.DataFrame(records)
     summary = compare(df)
-    text = report(df, summary) + f"\nRaw results: `{csv_path.relative_to(ROOT)}` (gitignored).\n"
+    text = report(df, summary, args.mode) + f"\nRaw results: `{Path(csv_path).relative_to(ROOT)}` (gitignored).\n"
+    if stopped:
+        text += f"\n**Run stopped early:** {stopped}. Resume with the same --resume CSV later.\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     print(text)
-    return 0
+    return 2 if stopped else 0
 
 
 if __name__ == "__main__":
