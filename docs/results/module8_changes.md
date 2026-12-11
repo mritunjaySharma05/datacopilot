@@ -155,8 +155,11 @@ Accepted for the demo, as decided in Module 7.
   - The example buttons were restyled from text-like to bordered buttons.
   - The examples moved into the expander, so the answer is no longer below them.
   - The refusal card with a suggestion was shortened.
-- **Not changed (a Dockerfile flag, outside "UI files only"):** Streamlit's "Deploy" toolbar button
-  shows when the page is opened on localhost. `--client.toolbarMode=viewer` in the UI image's command
-  would hide it everywhere. Proposed for the owner.
+- **Streamlit's "Deploy" toolbar button** showed when the page was opened on localhost. The owner
+  approved `--client.toolbarMode=viewer` in the UI image's command (2026-12-11). Checked after the
+  change:
+  - the local stub stack starts with all three containers healthy;
+  - the Deploy button is gone at 390 px;
+  - e2e passes 8 / 8.
 - **Known:** the longest example ("What was the total wheat production in each year from 2005 to
   2014?") is cut off with "..." on a 390 px button, but clicking it fills in the full question.
