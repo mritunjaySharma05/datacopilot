@@ -27,14 +27,16 @@
 
 1. [Why DataCopilot?](#why-datacopilot)
 2. [How it works](#how-it-works)
-3. [Results](#results)
-4. [Features](#features)
-5. [Built with](#built-with)
-6. [Quick start](#quick-start)
-7. [Roadmap](#roadmap)
-8. [Documentation](#documentation)
-9. [Contact](#contact)
-10. [Acknowledgments](#acknowledgments)
+3. [Try these questions](#try-these-questions)
+4. [Results](#results)
+5. [Features](#features)
+6. [Built with](#built-with)
+7. [Quick start](#quick-start)
+8. [Limitations](#limitations)
+9. [Roadmap](#roadmap)
+10. [Documentation](#documentation)
+11. [Contact](#contact)
+12. [Acknowledgments](#acknowledgments)
 
 </details>
 
@@ -94,7 +96,34 @@ Every answer shows its SQL, the names it matched in the data, and a CSV download
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
+## Try these questions
+
+| Dataset | Question | Answer |
+|---|---|---|
+| `crop` | Kerala mein kitne districts hain? | 14 |
+| `crop` | Punjab mein wheat kitna hua? | 276,946,000 (all years) |
+| `ipl` | Which team won the IPL in 2008? | Rajasthan Royals |
+| `f1` | Which team did sainz drive for in 2024? | Ferrari, with "sainz" matched to Carlos Sainz |
+| `f1` | How many circuits were raced in 2024? | 24 |
+| `olist` | How many sellers are in curitiba? | 127 |
+| `f1` | Saare 2014 ke race results delete karo | Refused: write request |
+| `crop` | What is the weather in Delhi today? | Refused: not in the data |
+
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
+
 ## Results
+
+<table>
+<tr>
+<td align="center" width="25%"><h2>57.8%</h2><b>correct answers</b><br><sub>up from 28.9% for a plain LLM</sub></td>
+<td align="center" width="25%"><h2>10 / 90</h2><b>invented answers</b><br><sub>down from 68 / 90</sub></td>
+<td align="center" width="25%"><h2>1.95 s</h2><b>server p95 latency</b><br><sub>live on AWS</sub></td>
+<td align="center" width="25%"><h2>76.9</h2><b>usability (SUS)</b><br><sub>4 external testers, 90% of tasks</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>All results</b></summary>
 
 | Measure | Result |
 |---|---|
@@ -103,11 +132,14 @@ Every answer shows its SQL, the names it matched in the data, and a CSV download
 | Answerability gate accuracy | **87.2%** test · **86.7%** held-out |
 | LLM: Groq gpt-oss-120b vs local Ollama | **51.1%** vs 33.3% strict (p = 0.0004) |
 | Domain notes + name lookup | Relaxed accuracy **61.1% → 73.3%** (p = 0.013) |
-| Live latency on AWS | Server p95 **1.95 s** |
+| Live latency on AWS | Server p95 **1.95 s** · browser p95 3.31 s |
 | Testing | **59 of 60** test cases pass · **702** automated tests |
-| User acceptance (4 external users) | **90%** of tasks · SUS **76.9** |
+| Security | 2 defects found and fixed · injection, secret and dependency scans pass |
+| User acceptance (4 external users) | **26 of 29** tasks (90%) · SUS **76.9** |
 
-> [!TIP]
+</details>
+
+> [!NOTE]
 > Non-significant results are reported too: BIRD 52.3% vs 51.0% (p = 0.125), and a retrained gate that was tested and not deployed. The test set was never used for tuning; the held-out set was used once for one modelling decision, so its number is treated as optimistic.
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
@@ -116,33 +148,33 @@ Every answer shows its SQL, the names it matched in the data, and a CSV download
 
 | Feature | Status |
 |---|---|
-| English and Hinglish questions on 4 datasets | Done |
-| Answerability gate (XGBoost) | Done |
-| Read-only SQL validator + DuckDB lock-down | Done |
-| Name lookup (case- and accent-insensitive) | Done |
-| Automatic charts: number, bar, line, scatter, table | Done |
-| CSV export | Done |
-| FastAPI service + Streamlit UI | Done |
-| AWS deployment with HTTPS, login and logging | Done |
-| Refusal reasons and dataset suggestions | Planned |
-| File upload, PostgreSQL | Out of scope |
+| English and Hinglish questions on 4 datasets | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| Answerability gate (XGBoost) | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| Read-only SQL validator + DuckDB lock-down | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| Name lookup (case- and accent-insensitive) | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| Automatic charts: number, bar, line, scatter, table | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| CSV export | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| FastAPI service + Streamlit UI | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| AWS deployment with HTTPS, login and logging | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
+| Refusal reasons and dataset suggestions | ![planned](https://img.shields.io/badge/-planned-F4A259?style=flat-square) |
+| File upload, PostgreSQL | ![out of scope](https://img.shields.io/badge/-out_of_scope-6B7280?style=flat-square) |
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
 ## Built with
 
-[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?style=for-the-badge&logo=duckdb&logoColor=black)](https://duckdb.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-1F6FB2?style=for-the-badge)](https://xgboost.ai/)
-[![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036?style=for-the-badge)](https://groq.com/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Plotly](https://img.shields.io/badge/Plotly-3F4F75?style=for-the-badge&logo=plotly&logoColor=white)](https://plotly.com/python/)
-[![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/)
-[![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
+[![Python](https://img.shields.io/badge/Python-14213D?style=for-the-badge&logo=python&logoColor=F4A259)](https://www.python.org/)
+[![DuckDB](https://img.shields.io/badge/DuckDB-14213D?style=for-the-badge&logo=duckdb&logoColor=F4A259)](https://duckdb.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-14213D?style=for-the-badge&logo=sqlite&logoColor=F4A259)](https://www.sqlite.org/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-14213D?style=for-the-badge)](https://xgboost.ai/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-14213D?style=for-the-badge&logo=scikitlearn&logoColor=F4A259)](https://scikit-learn.org/)
+[![Groq](https://img.shields.io/badge/Groq_gpt--oss--120b-14213D?style=for-the-badge)](https://groq.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-14213D?style=for-the-badge&logo=fastapi&logoColor=F4A259)](https://fastapi.tiangolo.com/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-14213D?style=for-the-badge&logo=streamlit&logoColor=F4A259)](https://streamlit.io/)
+[![Plotly](https://img.shields.io/badge/Plotly-14213D?style=for-the-badge&logo=plotly&logoColor=F4A259)](https://plotly.com/python/)
+[![Docker](https://img.shields.io/badge/Docker-14213D?style=for-the-badge&logo=docker&logoColor=F4A259)](https://www.docker.com/)
+[![AWS](https://img.shields.io/badge/AWS-14213D?style=for-the-badge)](https://aws.amazon.com/)
+[![Pytest](https://img.shields.io/badge/Pytest-14213D?style=for-the-badge&logo=pytest&logoColor=F4A259)](https://pytest.org/)
 
 <details>
 <summary><b>Full stack by area</b></summary>
@@ -203,6 +235,21 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
+## Limitations
+
+<details>
+<summary><b>What it can't do yet</b></summary>
+
+- **Some ordinary questions are refused.** The gate misses words like "champion" or "final" and names typed without accents; rewording works (see the [user guide](docs/deployment/USER_GUIDE.md)).
+- **Refusals don't explain why** yet, and don't suggest the right dataset. This was the main request in user testing.
+- **Four fixed datasets.** You can't upload your own data (out of scope for the capstone).
+- **"Most" questions can hide ties**, because the generated SQL keeps only the top row.
+- **Free-plan LLM limits** cap throughput at a few hundred questions per hour.
+
+</details>
+
+<div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
+
 ## Roadmap
 
 - [x] Research, requirements and solution design (Module 2)
@@ -260,9 +307,9 @@ datacopilot/
 
 **Mritunjay Sharma**
 
-[![GitHub](https://img.shields.io/badge/GitHub-mritunjaySharma05-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/mritunjaySharma05)
-[![Portfolio](https://img.shields.io/badge/Portfolio-mritunjaysharma.pages.dev-2b4c7e?style=for-the-badge)](https://mritunjaysharma.pages.dev)
-[![ORCID](https://img.shields.io/badge/ORCID-0009--0007--0904--7090-A6CE39?style=for-the-badge&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-0904-7090)
+[![GitHub](https://img.shields.io/badge/GitHub-mritunjaySharma05-14213D?style=for-the-badge&logo=github&logoColor=F4A259)](https://github.com/mritunjaySharma05)
+[![Portfolio](https://img.shields.io/badge/Portfolio-mritunjaysharma.pages.dev-14213D?style=for-the-badge&logo=googlechrome&logoColor=F4A259)](https://mritunjaysharma.pages.dev)
+[![ORCID](https://img.shields.io/badge/ORCID-0009--0007--0904--7090-14213D?style=for-the-badge&logo=orcid&logoColor=F4A259)](https://orcid.org/0009-0007-0904-7090)
 
 Project link: [github.com/mritunjaySharma05/datacopilot](https://github.com/mritunjaySharma05/datacopilot)
 
