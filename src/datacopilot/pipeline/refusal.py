@@ -5,9 +5,11 @@ years outside the data, outside-knowledge cues, opinion words and words that mat
 No new model: the reasons explain the gate's inputs; they never change its decision.
 """
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from datacopilot.pipeline.features import WRITE_VERBS, QuestionAnalysis
+from datacopilot.pipeline.value_lookup import Match, normalize
 
 MAX_WORDS_SHOWN = 3
 # Suggest another dataset only when the gate is fairly sure about it. Chosen on the dev check
@@ -25,6 +27,7 @@ row rows table tables record records column columns data
 HINGLISH_WRITE_RE = re.compile(
     r"\b(hata|mita|badal|nikal)\s*(do|dijiye|dena|de)\b|\b(hatao|mitao|badlo|nikalo)\b", re.IGNORECASE)
 MAX_REASONS_SHOWN = 2
+MAX_DID_YOU_MEAN = 2   # stored values offered per unmatched word
 # Codes in priority order (the first one found is the main reason).
 CODES = ("write_request", "out_of_range", "outside_knowledge", "opinion", "no_match", "unclear")
 
@@ -36,19 +39,34 @@ class Reason:
     code: str
     text: str
     words: tuple[str, ...] = ()
+    did_you_mean: tuple[str, ...] = ()   # stored values close to the words (no_match only)
 
     def as_dict(self) -> dict:
-        return {"code": self.code, "text": self.text, "words": list(self.words)}
+        return {"code": self.code, "text": self.text, "words": list(self.words),
+                "did_you_mean": list(self.did_you_mean)}
 
 
 def _quoted(words) -> str:
     return ", ".join(f"'{w}'" for w in words)
 
 
-def refusal_reasons(analysis: QuestionAnalysis, dataset: str, question: str = "") -> list[Reason]:
+def did_you_mean(words: Sequence[str], matches: Sequence[Match]) -> tuple[str, ...]:
+    """Stored values the name lookup found for `words` (case and accents ignored), most rows first."""
+    found: list[str] = []
+    for w in words:
+        key = normalize(w)
+        hits = sorted((m for m in matches if key in m.words), key=lambda m: -m.rows)
+        found += [m.value for m in hits[:MAX_DID_YOU_MEAN]]
+    return tuple(dict.fromkeys(found))
+
+
+def refusal_reasons(analysis: QuestionAnalysis, dataset: str, question: str = "",
+                    matches: Sequence[Match] = ()) -> list[Reason]:
     """All reasons that apply, most important first; `unclear` only when nothing else does.
 
-    `question` (optional) lets Hinglish write phrases count as a write request.
+    `question` (optional) lets Hinglish write phrases count as a write request. `matches` (the name
+    lookup's result for the question) adds "Did you mean ...?" to the no-match reason when an
+    unmatched word is a stored value written differently ("perez" -> 'Sergio Pérez').
     """
     reasons: list[Reason] = []
     write = tuple(dict.fromkeys(analysis.write_verbs))
@@ -77,10 +95,12 @@ def refusal_reasons(analysis: QuestionAnalysis, dataset: str, question: str = ""
     named = tuple(dict.fromkeys(w for w in analysis.unmatched_words if w not in NOT_NAMED))
     if named and not write:
         words = named[:MAX_WORDS_SHOWN]
+        close = did_you_mean(words, matches)
+        hint = (f" Did you mean {' or '.join(f"'{v}'" for v in close)}?" if close
+                else " Try the words the data uses (see the dataset description).")
         reasons.append(Reason("no_match",
                               f"These words don't match any column or value in the {dataset} data: "
-                              f"{_quoted(words)}. Try the words the data uses (see the dataset description).",
-                              words))
+                              f"{_quoted(words)}.{hint}", words, close))
     if not reasons:
         reasons.append(Reason("unclear", f"The question doesn't look answerable from the {dataset} data."))
     return reasons

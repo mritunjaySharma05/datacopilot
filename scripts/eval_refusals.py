@@ -147,6 +147,32 @@ def main(argv: list[str] | None = None) -> int:
               "(target at most 5%).", ""]
     if wrong_rows:
         lines += ["| Case | id | asked on | question | suggested (P) |", "|---|---|---|---|---|", *wrong_rows, ""]
+    # 3. "Did you mean" names (only shown when no dataset is suggested)
+    dym_rows = []
+    for r in rows:
+        scores = score_all(r["question"], store, bundle, predict_answerable)
+        for asked_on in DATASETS:
+            if scores[asked_on] >= threshold:
+                continue
+            ds = store.get(asked_on)
+            analysis = analyse_question(r["question"], ds.schema, ds.context)
+            base = refusal_reasons(analysis, asked_on, r["question"])
+            if suggest_dataset(scores, asked_on, SUGGESTION_MIN_P, base):
+                continue
+            for x in refusal_reasons(analysis, asked_on, r["question"], ds.index.lookup(r["question"])):
+                if x.did_you_mean:
+                    own = asked_on == r["dataset"]
+                    in_gold = all(v in (r.get("gold_sql") or "") for v in x.did_you_mean[:1])
+                    dym_rows.append(f"| {r['id']} | {asked_on}{' (own)' if own else ''} | {r['question']} | "
+                                    f"{', '.join(x.words)} | {', '.join(x.did_you_mean)} | "
+                                    f"{'yes' if own and r['answerable'] and in_gold else 'no' if own and r['answerable'] else '-'} |")
+    lines += ["## 3. \"Did you mean\" names on refusals", "",
+              "Stored values the name lookup finds for an unmatched word (case and accents ignored); left out "
+              "when another dataset is suggested.", "",
+              f"Cases: **{len(dym_rows)}**", ""]
+    if dym_rows:
+        lines += ["| id | asked on | question | words | did you mean | value in gold SQL |", "|---|---|---|---|---|---|",
+                  *dym_rows, ""]
     text = "\n".join(lines)
     if args.out:
         args.out.write_text(text, encoding="utf-8")

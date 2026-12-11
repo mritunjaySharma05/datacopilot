@@ -116,14 +116,16 @@ def mark_used_hints(hints: list[dict], sql: str | None) -> list[dict]:
 def refusal_info(store: DatasetStore, dataset: str, question: str, p: float, bundle: dict) -> dict:
     """Reasons for a refusal and, if another available dataset fits much better, a suggestion."""
     ds = store.get(dataset)
-    reasons = refusal_reasons(analyse_question(question, ds.schema, ds.context, bundle_options(bundle)),
-                              dataset, question)
+    analysis = analyse_question(question, ds.schema, ds.context, bundle_options(bundle))
+    reasons = refusal_reasons(analysis, dataset, question)
     scores = {dataset: p}
     for name in DATASETS:
         if name != dataset and store.available(name):
             other = store.get(name)
             scores[name] = predict_answerable(question, other.schema, other.context, bundle)[1]
     suggestion = suggest_dataset(scores, dataset, reasons=reasons)
+    if suggestion is None:   # "Did you mean" names only help when the question belongs to this dataset
+        reasons = refusal_reasons(analysis, dataset, question, ds.index.lookup(question))
     return {"message": refusal_message(dataset, reasons, suggestion),
             "reasons": [r.as_dict() for r in reasons],
             "suggestion": {"dataset": suggestion[0], "p_answerable": round(suggestion[1], 4)} if suggestion else None}

@@ -24,6 +24,16 @@ questions; the test and held-out sets are not used. The gate model and its featu
 - **D1:** the API opens all four datasets at start-up (`DatasetStore.open_all`, FastAPI lifespan), and
   logs a `startup` line.
 
+- **"Did you mean ...?"** (owner request, 2026-12-11): when an unmatched word is a stored value written
+  differently, the no-match reason names that value. The name lookup finds these, ignoring case and
+  accents (e.g. "perez" -> 'Sergio Pérez'), and at most 2 values are named per word. Names are left out
+  when another dataset is suggested.
+  - **Dev check:** 1 case, the Perez question (dev-019), and its value is the one in the gold SQL. No
+    unanswerable question gets a name hint. Before the "no names with a suggestion" rule there was one
+    more: an olist question asked on f1 was offered f1's 'São Paulo Grand Prix'.
+  - **Limit:** a word typed *with* an accent ("kerála") is split by the gate's ASCII tokenizer, so it gets
+    no hint. The common case, typing without the accent, works.
+
 **Dev check** (`scripts/eval_refusals.py`; full table in `docs/results/module8_refusals.md`)
 
 | Check | Result | Target |

@@ -253,3 +253,15 @@ def test_ask_marks_the_hint_value_used_by_the_sql(store):
     fake = FakeProvider(["SELECT COUNT(*) AS n FROM crop_production WHERE state_name = 'Kerala'"])
     r = service.ask(store, "crop", "how many rows for kerala?", BUNDLE, fake)
     assert r["hints"] == [{"words": ["kerala"], "value": "Kerala", "rows": 2, "used": True}]
+
+
+def test_refusal_did_you_mean_only_without_a_suggestion(tmp_path):
+    # typed without the accent; the data stores it with one (like "perez" -> 'Sergio Pérez')
+    (tmp_path / "crop_production.csv").write_text(CROP_CSV + "Pondichérry,2001,Kharif,Rice,10,20\n", encoding="utf-8")
+    store2 = service.DatasetStore(tmp_path)
+    bundle = {"model": DatasetWordGate(), "feature_names": DatasetWordGate.feature_names, "threshold": 0.5}
+    r = service.ask(store2, "crop", "How much grew in pondicherry?", bundle, FakeProvider())
+    [nm] = [x for x in r["refusal"]["reasons"] if x["code"] == "no_match"]
+    assert r["status"] == "refused" and r["refusal"]["suggestion"] is None
+    assert "pondicherry" in nm["words"] and nm["did_you_mean"] == ["Pondichérry"]
+    assert "Did you mean 'Pondichérry'?" in r["message"]

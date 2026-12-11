@@ -78,4 +78,31 @@ def test_refusal_message_suggestion_first_and_two_reasons_at_most():
     rs = [Reason("out_of_range", "A."), Reason("outside_knowledge", "B."), Reason("no_match", "C.")]
     assert refusal_message("olist", rs, ("ipl", 0.9)) == "This looks like a question for the ipl dataset. A. B."
     assert refusal_message("olist", rs[:1], None) == "A."
-    assert Reason("no_match", "t", ("a",)).as_dict() == {"code": "no_match", "text": "t", "words": ["a"]}
+    assert Reason("no_match", "t", ("a",)).as_dict() == {"code": "no_match", "text": "t", "words": ["a"],
+                                                            "did_you_mean": []}
+
+
+# --- "Did you mean" from the name lookup ---
+
+def _match(words, value, rows):
+    from datacopilot.pipeline.value_lookup import Match
+    return Match(tuple(words), value, ("t.c",), rows)
+
+
+def test_did_you_mean_from_name_lookup_matches():
+    from datacopilot.pipeline.refusal import did_you_mean
+    matches = [_match(["perez"], "Sergio Pérez", 400), _match(["kohli"], "T Kohli", 5), _match(["kohli"], "V Kohli", 900),
+               _match(["kohli"], "X Kohli", 1)]
+    assert did_you_mean(["perez"], matches) == ("Sergio Pérez",)
+    assert did_you_mean(["Kohli"], matches) == ("V Kohli", "T Kohli")   # at most 2, most rows first
+    assert did_you_mean(["haldi"], matches) == ()
+
+
+def test_no_match_reason_adds_did_you_mean():
+    analysis = ft.analyse_question("How much haldi in Perezland?", SCHEMA, CONTEXT)
+    out = refusal_reasons(analysis, "crop", matches=[_match(["haldi"], "Haldi Valley", 10)])
+    nm = [r for r in out if r.code == "no_match"][0]
+    assert nm.did_you_mean == ("Haldi Valley",) and "Did you mean 'Haldi Valley'?" in nm.text
+    assert nm.as_dict()["did_you_mean"] == ["Haldi Valley"]
+    plain = [r for r in refusal_reasons(analysis, "crop") if r.code == "no_match"][0]
+    assert plain.did_you_mean == () and "Try the words" in plain.text

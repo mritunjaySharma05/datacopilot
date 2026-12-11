@@ -65,3 +65,13 @@ Rule: suggest when another dataset's P >= 0.8 and is higher than the current dat
 |---|---|---|---|---|
 | wrong dataset (answerable elsewhere) | dev-001 | crop | Who won IPL 2016? | olist (0.95) |
 | wrong dataset (answerable elsewhere) | gdev-042 | f1 | how many districts in bihar | ipl (0.91) |
+
+## 3. "Did you mean" names on refusals
+
+Stored values the name lookup finds for an unmatched word (case and accents ignored); left out when another dataset is suggested.
+
+Cases: **1**
+
+| id | asked on | question | words | did you mean | value in gold SQL |
+|---|---|---|---|---|---|
+| dev-019 | f1 (own) | How many Grand Prix races has Perez won? | perez | Sergio Pérez | yes |
