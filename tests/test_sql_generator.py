@@ -107,3 +107,10 @@ def test_generate_sql_passes_evidence_and_dialect(schema):
     fake = FakeProvider()
     generate_sql("q", schema, evidence="hint here", dialect="sqlite", provider=fake)
     assert "SQLite" in fake.prompts[0] and "Hint: hint here" in fake.prompts[0]
+
+
+def test_prompt_has_the_tie_rule_for_most_top_questions():
+    from datacopilot.pipeline import sql_generator as sg
+    prompt = sg.build_prompt("Which team has the most titles?", {"t": [{"name": "a", "type": "INT", "samples": [1]}]})
+    assert sg.TIE_RULE.strip() in prompt and "instead of LIMIT 1" in prompt and "top N" in prompt
+    assert prompt.index("tied for first") < prompt.index("Return only the SQL")

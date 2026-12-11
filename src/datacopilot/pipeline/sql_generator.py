@@ -10,6 +10,13 @@ load_dotenv()
 
 DIALECT_NAMES = {"duckdb": "DuckDB", "sqlite": "SQLite"}
 
+# Module 8 (I-11): a "most / top" question must not hide a tie behind LIMIT 1 (UAT: Mumbai Indians and
+# Chennai Super Kings both have 5 titles). Kept as its own constant so the before / after dev run can
+# switch it off (scripts/eval_module8.py).
+TIE_RULE = ("- If the question asks for the single most / least / highest / lowest / top item, return every "
+            "row tied for first: filter with = (SELECT MAX(...)) or = (SELECT MIN(...)), or RANK() ... = 1, "
+            "instead of LIMIT 1. For \"top N\" questions use ORDER BY ... LIMIT N.\n")
+
 PROMPT_TEMPLATE = """You write {dialect} SQL for data analysis.
 Use only the tables and columns in this schema:
 
@@ -19,7 +26,7 @@ Rules:
 - Write exactly one read-only SELECT query (WITH ... SELECT is fine).
 - Use only the columns listed above.
 - Quote column names that contain spaces or special characters.
-- Return only the SQL inside a ```sql code block, with no explanation.
+{tie_rule}- Return only the SQL inside a ```sql code block, with no explanation.
 {feedback}{hint}
 Question: {question}
 """
@@ -46,6 +53,7 @@ def build_prompt(
     hint_text = f"\nHint: {evidence}\n" if evidence else ""
     return PROMPT_TEMPLATE.format(
         dialect=DIALECT_NAMES.get(dialect, dialect),
+        tie_rule=TIE_RULE,
         schema=format_schema(schema),
         feedback=feedback_text,
         hint=hint_text,

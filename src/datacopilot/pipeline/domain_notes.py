@@ -9,9 +9,16 @@ Provenance (recorded for the Module 6 report):
 - The other notes (NULL extras, F1 race results vs standings, laps and pit stops for races only)
   were written on 2026-12-06 AFTER seeing failures on the Module 6 dev set. Dev-set gains from
   them are therefore optimistic; the unbiased number is the post-freeze test-split check (D3).
+- The olist category note (Module 8, I-12) was written on 2026-12-11 from a UAT observation
+  (categories shown in Portuguese), not from dev failures.
 """
 
 NOTES: dict[str, tuple[str, ...]] = {
+    "olist": (
+        "Product categories are stored in Portuguese in products.product_category_name. To show a "
+        "category, LEFT JOIN product_category_name_translation USING (product_category_name) and select "
+        "COALESCE(product_category_name_english, product_category_name) (2 categories have no translation).",
+    ),
     "ipl": (
         "Playoff matches have match_number NULL; league matches are numbered. A season's final is "
         "its last match by date (the only match on that date). The season champion is "
