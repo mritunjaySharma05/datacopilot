@@ -4,9 +4,10 @@ Run locally from the repo root (API on http://localhost:8000, or set API_URL), s
 (the dark navy theme) is picked up:
     streamlit run src/datacopilot/ui/app.py
 
-Module 8: header with logo, an About sidebar, a dataset picker with a one-line description (D), example
-questions (A), a refusal card with "Switch to <dataset>" (C) and an answer card with Chart / Table / SQL
-tabs and a collapsed Details section (B). The last result is kept in session state so buttons can rerun.
+Layout (Module 8): a centred ~700 px column; header with logo; four dataset cards (2 x 2 on phones);
+a question bar (form: Enter submits) with example chips; an answer card (where it came from, summary,
+Chart / Table / SQL tabs, footer with time and CSV) or a refusal card with "Switch to <dataset>".
+The About sidebar starts collapsed. The last result is kept in session state so buttons can rerun.
 """
 import base64
 import sys
@@ -20,6 +21,7 @@ from datacopilot.ui import charts, client, csv_export, table_view  # noqa: E402
 
 LOGO = Path(__file__).resolve().parent / "assets" / "logo.png"
 TAGLINE = "Ask your data in English or Hinglish. Get answers you can check."
+ACCENT = "#F4A259"
 # Example questions per dataset: each passed the deployed gate (P 0.57-0.98, checked offline 2026-12-11)
 # and its answer was checked against the data (README "Try these questions", demo checklist).
 EXAMPLES = {
@@ -36,35 +38,70 @@ EXAMPLES = {
               "How many orders were placed in each month of 2017?",
               "Which product category has the most products?"],
 }
-# What each dataset holds and which years it covers (years from the data, 2026-12-11).
+# Dataset cards: icon, short coverage (years from the data, 2026-12-11) and a one-line description.
+CARDS = {
+    "olist": (":material/shopping_cart:", "Shop · 2016-18"),
+    "ipl": (":material/sports_cricket:", "2008-2026"),
+    "f1": (":material/sports_motorsports:", "2014-2026"),
+    "crop": (":material/agriculture:", "India · 1997-2015"),
+}
 DESCRIPTIONS = {
     "olist": "Brazilian online shop, 2016-2018: orders, payments, products and categories, sellers, customers, reviews.",
     "ipl": "Indian Premier League cricket, 2008-2026: every match (teams, venue, winner) and every ball bowled.",
     "f1": "Formula 1, 2014-2026: races, results by session, laps, pit stops, driver and team standings.",
     "crop": "Indian crop production, 1997-2015: area and production by state, district, crop, season and year.",
 }
+CSS = """
+<style>
+.dc-header {text-align:center; margin:0.2rem 0 1.2rem}
+.dc-header img {width:64px; height:64px; border-radius:14px}
+.dc-header .dc-title {font-size:2.1rem; font-weight:700; line-height:1.15; margin-top:0.35rem}
+.dc-header .dc-tag {opacity:0.8; font-size:0.95rem}
+.st-key-ds_cards button {width:100%; min-height:4.4rem; border-radius:14px; border:1px solid #2C4170;
+  background:#1E2F55; white-space:pre-line; line-height:1.25}
+.st-key-ds_cards button p {font-size:0.82rem}
+@media (max-width: 640px) {
+  .st-key-ds_cards [data-testid="stHorizontalBlock"] {flex-wrap:wrap; gap:0.5rem}
+  .st-key-ds_cards [data-testid="stColumn"] {flex:1 1 calc(50% - 0.5rem) !important;
+    min-width:calc(50% - 0.5rem) !important; width:calc(50% - 0.5rem) !important}
+}
+[data-testid="stForm"] {background:#1E2F55; border:1px solid #2C4170; border-radius:16px; padding:0.6rem 0.8rem}
+[data-testid="stForm"] [data-testid="stHorizontalBlock"] {align-items:center; flex-wrap:nowrap}
+[data-testid="stForm"] [data-testid="stColumn"]:first-child {flex:1 1 auto !important; width:auto !important;
+  min-width:0 !important}
+[data-testid="stForm"] [data-testid="stColumn"]:last-child {flex:0 0 auto !important; width:auto !important;
+  min-width:0 !important}
+.st-key-answer_card, .st-key-refusal_card {border-radius:16px}
+.st-key-answer_footer [data-testid="stHorizontalBlock"] {flex-wrap:nowrap; align-items:center}
+.st-key-answer_footer [data-testid="stColumn"]:first-child {flex:1 1 auto !important; min-width:0 !important}
+.st-key-answer_footer [data-testid="stColumn"]:last-child {flex:0 0 auto !important; width:auto !important;
+  min-width:0 !important}
+.dc-source {opacity:0.75; font-size:0.85rem; margin-bottom:0.2rem}
+</style>
+"""
 
 
 # ---------- callbacks (run before the page is drawn again) ----------
 
-def _set_question(text: str) -> None:
-    st.session_state["question"] = text
+def _pick_dataset(name: str) -> None:
+    if st.session_state.get("dataset") != name:
+        st.session_state["dataset"] = name
+        st.session_state.pop("result", None)
 
 
 def _switch_dataset(name: str) -> None:
     """Refusal card button: move to the suggested dataset and ask the same question again."""
     st.session_state["dataset"] = name
-    st.session_state["last_dataset"] = name
     st.session_state["pending_ask"] = True
 
 
-def _dataset_changed() -> None:
-    """Keep one dataset selected (clicking the selected one again would clear it) and drop the old answer."""
-    if st.session_state.get("dataset") is None:
-        st.session_state["dataset"] = st.session_state.get("last_dataset")
-        return
-    st.session_state["last_dataset"] = st.session_state["dataset"]
-    st.session_state.pop("result", None)
+def _example_picked(key: str) -> None:
+    """An example chip fills the question bar and asks it; the chip is then cleared."""
+    text = st.session_state.get(key)
+    if text:
+        st.session_state["question"] = text
+        st.session_state["pending_ask"] = True
+    st.session_state[key] = None
 
 
 def _ask(dataset: str, question: str) -> None:
@@ -78,13 +115,10 @@ def _ask(dataset: str, question: str) -> None:
 # ---------- pieces of the page ----------
 
 def _header() -> None:
-    logo = (f'<img src="data:image/png;base64,{base64.b64encode(LOGO.read_bytes()).decode()}" '
-            f'width="56" height="56" style="border-radius:12px" alt="">') if LOGO.exists() else ""
-    st.markdown(
-        f'<div style="display:flex;align-items:center;gap:14px;margin-bottom:0.2rem">{logo}'
-        f'<div><div style="font-size:2rem;font-weight:700;line-height:1.1">DataCopilot</div>'
-        f'<div style="opacity:0.8;font-size:0.95rem">{TAGLINE}</div></div></div>',
-        unsafe_allow_html=True)
+    logo = (f'<img src="data:image/png;base64,{base64.b64encode(LOGO.read_bytes()).decode()}" alt="">'
+            if LOGO.exists() else "")
+    st.markdown(f'<div class="dc-header">{logo}<div class="dc-title">DataCopilot</div>'
+                f'<div class="dc-tag">{TAGLINE}</div></div>', unsafe_allow_html=True)
 
 
 def _sidebar(info: dict, names: list[str]) -> None:
@@ -103,6 +137,19 @@ def _sidebar(info: dict, names: list[str]) -> None:
             st.caption(f"API: {client.api_url()}")
 
 
+def _dataset_cards(names: list[str], selected: str) -> None:
+    # The selected card gets the accent border (CSS keyed on the button's container class).
+    st.markdown(f"<style>.st-key-ds_{selected} button {{border:2px solid {ACCENT} !important}}</style>",
+                unsafe_allow_html=True)
+    with st.container(key="ds_cards"):
+        for col, name in zip(st.columns(len(names)), names):
+            icon, coverage = CARDS.get(name, (None, ""))
+            col.button(f"**{name}**  \n{coverage}", key=f"ds_{name}", icon=icon, on_click=_pick_dataset,
+                       args=(name,), use_container_width=True)
+    if DESCRIPTIONS.get(selected):
+        st.caption(DESCRIPTIONS[selected])
+
+
 def _details(result: dict) -> None:
     gate = result["gate"]
     t = result.get("timings_ms", {})
@@ -115,7 +162,7 @@ def _details(result: dict) -> None:
 def _refusal_card(result: dict) -> None:
     refusal = result.get("refusal") or {}
     suggestion = refusal.get("suggestion")
-    with st.container(border=True):
+    with st.container(border=True, key="refusal_card"):
         st.markdown("**Not answered from this dataset**")
         if suggestion:   # the suggestion is what matters; the reasons are secondary on a small screen
             st.info(f"This looks like a question for the {suggestion['dataset']} dataset.")
@@ -136,7 +183,8 @@ def _answer_card(result: dict) -> None:
     chart = result.get("chart") or {}
     is_metric = chart.get("type") == "metric" and bool(result["rows"])
     figure = charts.make_figure(chart, result["columns"], result["rows"])
-    with st.container(border=True):
+    with st.container(border=True, key="answer_card"):
+        st.markdown(f'<div class="dc-source">Answered from {result["dataset"]} data</div>', unsafe_allow_html=True)
         if is_metric:  # one value: the tile is the answer; no repeated summary line
             st.metric(charts.label(chart.get("y")), charts.fmt(result["rows"][0][0]))
         elif result.get("summary"):
@@ -152,13 +200,8 @@ def _answer_card(result: dict) -> None:
                           if result["truncated"] else ""))
             st.dataframe(table_view.display_table(result["columns"], result["rows"]), hide_index=True)
             if result["rows"]:
-                csv_cols = st.columns([1, 1, 3])
-                csv_cols[0].download_button(
-                    "Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"], rounded=True),
-                    file_name=csv_export.file_name(result["dataset"]), mime="text/csv",
-                    help="Numbers rounded as shown on screen", icon=":material/download:")
-                csv_cols[1].download_button(
-                    "Exact values", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
+                st.download_button(
+                    "Exact values (CSV)", data=csv_export.to_csv_bytes(result["columns"], result["rows"]),
                     file_name=csv_export.file_name(result["dataset"], exact=True), mime="text/csv",
                     help="Every value exactly as the database returned it", type="tertiary",
                     icon=":material/download:")
@@ -166,12 +209,23 @@ def _answer_card(result: dict) -> None:
             st.code(result["sql"], language="sql")
         if result.get("hints"):
             st.caption("Names matched in the data: " + charts.hints_text(result["hints"]))
+        total = result.get("timings_ms", {}).get("total", 0) / 1000
+        with st.container(key="answer_footer"):
+            left, right = st.columns([3, 2], vertical_alignment="center")
+        left.caption(f"Read-only SQL · {total:.1f} s")
+        if result["rows"]:
+            right.download_button(
+                "Download CSV", data=csv_export.to_csv_bytes(result["columns"], result["rows"], rounded=True),
+                file_name=csv_export.file_name(result["dataset"]), mime="text/csv",
+                help="Numbers rounded as shown on screen", icon=":material/download:")
         _details(result)
 
 
 # ---------- page ----------
 
-st.set_page_config(page_title="DataCopilot", page_icon=str(LOGO) if LOGO.exists() else None, layout="wide")
+st.set_page_config(page_title="DataCopilot", page_icon=str(LOGO) if LOGO.exists() else None,
+                   layout="centered", initial_sidebar_state="collapsed")
+st.markdown(CSS, unsafe_allow_html=True)
 _header()
 
 try:
@@ -188,25 +242,26 @@ if not names:
     st.stop()
 
 if st.session_state.get("dataset") not in names:
-    st.session_state["dataset"] = st.session_state.get("last_dataset") if \
-        st.session_state.get("last_dataset") in names else names[0]
-st.session_state["last_dataset"] = st.session_state["dataset"]
-dataset = st.segmented_control("Dataset", names, key="dataset", on_change=_dataset_changed)
-if DESCRIPTIONS.get(dataset):
-    st.caption(DESCRIPTIONS[dataset])
-examples = EXAMPLES.get(dataset, [])
-question = st.text_area("Question", key="question", placeholder=examples[0] if examples else "", max_chars=500)
+    st.session_state["dataset"] = names[0]
+dataset = st.session_state["dataset"]
+_dataset_cards(names, dataset)
 
-if st.button("Ask", type="primary", disabled=not question.strip()):
-    _ask(dataset, question)
+examples = EXAMPLES.get(dataset, [])
+with st.form("ask_form", border=False):
+    q_col, b_col = st.columns([5, 1])
+    q_col.text_input("Question", key="question", placeholder=examples[0] if examples else "Ask a question",
+                     max_chars=500, label_visibility="collapsed")
+    submitted = b_col.form_submit_button("Ask", type="primary", key="ask")
 if examples:
-    # Open only while no answer is shown, so on a phone the answer comes right under the Ask button.
-    with st.expander("Try an example", expanded="result" not in st.session_state):
-        cols = st.columns(len(examples))
-        for i, (col, text) in enumerate(zip(cols, examples)):
-            col.button(text, key=f"example_{dataset}_{i}", on_click=_set_question, args=(text,))
-if st.session_state.pop("pending_ask", False) and question.strip():
-    _ask(dataset, question)
+    st.pills("Examples", examples, key=f"examples_{dataset}", label_visibility="collapsed",
+             on_change=_example_picked, args=(f"examples_{dataset}",))
+
+question = st.session_state.get("question", "")
+if submitted or st.session_state.pop("pending_ask", False):
+    if question.strip():
+        _ask(dataset, question)
+    elif submitted:
+        st.caption("Type a question, or pick one of the examples.")
 
 result = st.session_state.get("result")
 if result and "api_error" in result:
@@ -214,7 +269,7 @@ if result and "api_error" in result:
 elif result and result["status"] == "refused":
     _refusal_card(result)
 elif result and result["status"] == "failed":
-    with st.container(border=True):
+    with st.container(border=True, key="failed_card"):
         st.warning(f"No answer: {result['error']}")
         if result.get("sql"):
             st.code(result["sql"], language="sql")

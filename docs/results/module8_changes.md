@@ -201,3 +201,38 @@ Accepted for the demo, as decided in Module 7.
 - **Screenshots:** `data/results/module8_local/ui_screens/` (gitignored).
 - **Tests:** UI tests were updated for the new selectors (segmented control, tabs, Details), plus one
   new test for the picker and the sidebar.
+
+## UI layout redesign (owner request, 2026-12-12)
+
+UI files only. The CSS is one `<style>` block in `app.py`, with no external assets; icons are
+Streamlit's built-in Material icons.
+- **Layout:** `layout="centered"`, a column of about 736 px on desktop. The About sidebar starts collapsed.
+- **Header:** centred, with the logo tile, "DataCopilot" and the tagline.
+- **Dataset cards:** 4 buttons, each with an icon, the name and its coverage ("Shop · 2016-18",
+  "2008-2026", "2014-2026", "India · 1997-2015"). The selected card has an orange `#F4A259` border.
+  On desktop they sit in one row; at 640 px and below, CSS wraps them 2 x 2. The one-line description
+  stays under the cards.
+- **Question bar:** a form with a text box and the Ask button on one row, in a rounded `#1E2F55` bar.
+  Enter submits. The placeholder is the dataset's first example. An empty question sends nothing and
+  shows a hint.
+- **Example chips:** `st.pills` under the bar. Clicking one fills the bar and asks.
+- **Answer card:**
+  - "Answered from <dataset> data";
+  - the bold summary (or the number tile);
+  - Chart / Table / SQL tabs;
+  - name hints;
+  - a footer row: "Read-only SQL · <total s>" on the left, **Download CSV** (rounded) on the right;
+  - the gate score, timings and request id in the collapsed Details section.
+
+  The exact-values CSV (D2) moved to just under the table in the Table tab, so that the footer stays
+  one row on a phone.
+- **Refusal card:** unchanged in content, with rounded corners to match.
+
+**Phone-width check** (local UI against the scratch API: the real service with fixed SQL, no Groq),
+at 390 x 844 and 360 x 740:
+- the cards wrap into 2 rows of 2 (175 / 160 px each);
+- the bar keeps Ask on the same row;
+- no horizontal overflow on the start, answer or refusal screens;
+- the Switch button is visible.
+
+At 1280 px: one row of 4 cards and a 736 px column. Screenshots: `data/results/module8_local/ui_screens_v2/`.

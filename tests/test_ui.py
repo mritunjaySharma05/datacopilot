@@ -89,9 +89,10 @@ def fake_api(monkeypatch):
 def test_app_renders_and_answers(fake_api):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
-    assert list(at.segmented_control[0].options) == ["crop", "ipl"] and at.segmented_control[0].value == "crop"
-    at.text_area[0].input("How many states?").run()
-    at.button[0].click().run()
+    assert [b.key for b in at.button if b.key.startswith("ds_")] == ["ds_crop", "ds_ipl"]   # one card per dataset
+    assert at.session_state["dataset"] == "crop"
+    at.text_input(key="question").input("How many states?")
+    at.button(key="ask").click().run()
     assert fake_api == [("crop", "How many states?")]
     assert at.code[0].value == "SELECT 2 AS n"
     assert at.dataframe[0].value.iloc[0, 0] == 2
@@ -108,8 +109,8 @@ def test_app_shows_api_error(monkeypatch):
 
 def test_app_shows_metric_tile_and_summary(fake_api):
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("How many?").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("How many?")
+    at.button(key="ask").click().run()
     assert at.metric[0].label == "n" and at.metric[0].value == "2"
     assert not any("n: 2." in m.value for m in at.markdown)       # no repeated summary line
     assert [t.label for t in at.tabs] == ["Table", "SQL"]          # no chart for one value
@@ -123,13 +124,13 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
     monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: BAR)
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("Total per state?").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("Total per state?")
+    at.button(key="ask").click().run()
     assert not at.exception
     assert len(at.get("plotly_chart")) == 1                        # table shown directly, not collapsed
     assert [t.label for t in at.tabs] == ["Chart", "Table", "SQL"]
     assert len(at.tabs[0].get("plotly_chart")) == 1 and len(at.tabs[1].dataframe) == 1
-    assert sorted(e.label for e in at.expander) == ["Details", "Technical details", "Try an example"]
+    assert sorted(e.label for e in at.expander) == ["Details", "Technical details"]
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
     assert any("Names matched in the data: kerala → Kerala (used); also in data: Kerala State" in c.value
                for c in at.caption)
@@ -138,11 +139,13 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
 
 def test_app_offers_csv_download_of_all_rows(fake_api):
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("How many?").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("How many?")
+    at.button(key="ask").click().run()
     buttons = at.get("download_button")
-    assert len(buttons) == 2 and "Download CSV" in str(buttons[0].proto.label)   # rounded first (D2)
-    assert "Exact values" in str(buttons[1].proto.label)
+    labels = sorted(str(b.proto.label) for b in buttons)
+    assert labels == ["Download CSV", "Exact values (CSV)"]           # rounded (main button) and exact (D2)
+    main = [b for b in buttons if str(b.proto.label) == "Download CSV"][0]
+    assert main.proto.type != "tertiary"
 
 
 def test_app_no_download_for_refused_question(monkeypatch):
@@ -152,8 +155,8 @@ def test_app_no_download_for_refused_question(monkeypatch):
     monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
     monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: refused)
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("Delete everything").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("Delete everything")
+    at.button(key="ask").click().run()
     assert not at.get("download_button") and "not look answerable" in at.info[0].value
 
 
@@ -164,8 +167,8 @@ def test_app_says_when_the_row_cap_was_hit(monkeypatch):
     monkeypatch.setattr(client, "datasets", lambda base=None: ["crop"])
     monkeypatch.setattr(client, "ask", lambda dataset, question, base=None, timeout=None: capped)
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("List everything").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("List everything")
+    at.button(key="ask").click().run()
     assert any("stopped at 1,000 rows; there are more" in c.value for c in at.caption)
 
 
@@ -188,19 +191,21 @@ def test_dataset_description_follows_the_selected_dataset(monkeypatch):
     _fake_two_datasets(monkeypatch, [ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert any("1997-2015" in c.value for c in at.caption)
-    at.segmented_control[0].set_value("ipl").run()
+    at.button(key="ds_ipl").click().run()
     assert any("2008-2026" in c.value for c in at.caption) and not any("1997-2015" in c.value for c in at.caption)
 
 
 def test_example_button_fills_the_question_and_ask_uses_it(monkeypatch):
     calls = _fake_two_datasets(monkeypatch, [ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
-    example = at.button(key="example_crop_0")
-    assert example.label == "Kerala mein kitne districts hain?"
-    example.click().run()
-    assert at.text_area[0].value == "Kerala mein kitne districts hain?"
-    at.button[0].click().run()
+    chips = at.button_group(key="examples_crop")
+    assert list(chips.options) == ["Kerala mein kitne districts hain?",
+                                   "Which 5 states had the highest total rice production?",
+                                   "What was the total wheat production in each year from 2005 to 2014?"]
+    chips.set_value("Kerala mein kitne districts hain?").run()        # a chip fills the bar and asks
+    assert at.text_input(key="question").value == "Kerala mein kitne districts hain?"
     assert calls == [("crop", "Kerala mein kitne districts hain?")]
+    assert at.button_group(key="examples_crop").value is None         # the chip is cleared again
 
 
 REFUSED_WITH_SUGGESTION = {
@@ -213,14 +218,14 @@ REFUSED_WITH_SUGGESTION = {
 def test_refusal_card_switches_dataset_and_asks_again(monkeypatch):
     calls = _fake_two_datasets(monkeypatch, [REFUSED_WITH_SUGGESTION, ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("Which team won the IPL in 2008?").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("Which team won the IPL in 2008?")
+    at.button(key="ask").click().run()
     assert "This looks like a question for the ipl dataset" in at.info[0].value
     assert any(c.value.startswith("Why not crop:") for c in at.caption)
     switch = at.button(key="switch_dataset")
     assert switch.label == "Switch to ipl and ask again"
     switch.click().run()
-    assert at.segmented_control[0].value == "ipl"
+    assert at.session_state["dataset"] == "ipl"
     assert calls == [("crop", "Which team won the IPL in 2008?"), ("ipl", "Which team won the IPL in 2008?")]
     assert at.code[0].value == "SELECT 2 AS n" and not at.info              # the answer replaced the card
 
@@ -231,8 +236,8 @@ def test_refusal_card_without_suggestion_gives_a_tip(monkeypatch):
                            "suggestion": None}}
     _fake_two_datasets(monkeypatch, [refused])
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("Delete all rows").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("Delete all rows")
+    at.button(key="ask").click().run()
     assert "only reads data" in at.info[0].value
     assert not [b for b in at.button if b.key == "switch_dataset"]
     assert any("rephrase" in c.value for c in at.caption)
@@ -241,18 +246,31 @@ def test_refusal_card_without_suggestion_gives_a_tip(monkeypatch):
 def test_changing_dataset_clears_the_old_answer(monkeypatch):
     _fake_two_datasets(monkeypatch, [ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.text_area[0].input("How many?").run()
-    at.button[0].click().run()
+    at.text_input(key="question").input("How many?")
+    at.button(key="ask").click().run()
     assert at.code
-    at.segmented_control[0].set_value("ipl").run()
+    at.button(key="ds_ipl").click().run()
     assert not at.code and not at.metric
 
 
 def test_dataset_picker_keeps_a_selection_and_sidebar_has_about(monkeypatch):
     _fake_two_datasets(monkeypatch, [ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.segmented_control[0].set_value(None).run()                 # clicking the selected one again
-    assert at.segmented_control[0].value == "crop"
+    at.text_input(key="question").input("How many?")
+    at.button(key="ask").click().run()
+    at.button(key="ds_crop").click().run()                          # clicking the selected card again
+    assert at.session_state["dataset"] == "crop" and at.code          # keeps the dataset and the answer
     assert any("LLM writes SQL" in m.value for m in at.sidebar.markdown)
     tech = [e for e in at.sidebar.expander if e.label == "Technical details"]
     assert tech and any("fake / m" in c.value for c in tech[0].caption)
+
+
+def test_layout_centered_answer_footer_and_empty_question(monkeypatch):
+    calls = _fake_two_datasets(monkeypatch, [ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.button(key="ask").click().run()                                # nothing typed: no request
+    assert calls == [] and any("Type a question" in c.value for c in at.caption)
+    at.text_input(key="question").input("How many?")
+    at.button(key="ask").click().run()
+    assert any("Answered from crop data" in m.value for m in at.markdown)
+    assert any(c.value.startswith("Read-only SQL · 1.5 s") for c in at.caption)
