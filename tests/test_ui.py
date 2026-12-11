@@ -140,7 +140,7 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     assert len(at.get("plotly_chart")) == 1                        # table shown directly, not collapsed
     assert [t.label for t in at.tabs] == ["Chart", "Table", "SQL"]
     assert len(at.tabs[0].get("plotly_chart")) == 1 and len(at.tabs[1].dataframe) == 1
-    assert sorted(e.label for e in at.expander) == ["Details", "Technical details"]
+    assert sorted(e.label for e in at.expander) == ["Details", "Technical details"]   # no schema endpoint faked
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
     assert any("Names matched in the data: kerala → Kerala (used); also in data: Kerala State" in c.value
                for c in at.caption)
@@ -301,7 +301,9 @@ def test_header_chips_steps_and_schema_box(monkeypatch):
     assert [str(o) for o in trust.options] == ["SQL shown", "Read-only", "CSV export"]   # icons shown separately
     html_blocks = " ".join(m.value for m in at.markdown)
     assert "Pick a dataset" in html_blocks and "Ask a question" in html_blocks
-    assert "What&#x27;s in this data" in html_blocks or "What's in this data" in html_blocks
+    [box] = [e for e in at.expander if e.label == "What's in this data"]
+    assert not box.proto.expanded                                  # collapsed by default
+    assert 'class="dc-schema"' in " ".join(m.value for m in box.markdown)
     assert "crop_production" in html_blocks and "state_name, crop_year, crop, production" in html_blocks
     at.text_input(key="question").input("Total per state?")
     at.button(key="ask").click().run()

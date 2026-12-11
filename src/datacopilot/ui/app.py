@@ -75,9 +75,12 @@ CSS = """
 .st-key-ds_cards button [data-testid="stMarkdownContainer"] {text-align:left; width:100%}
 .st-key-ds_cards button [data-testid="stIconMaterial"] {color:#F4A259; font-size:1.35rem}
 .st-key-ds_cards button p {font-size:0.82rem; text-align:left}
-.dc-schema {border:1px dashed #3A5288; border-radius:12px; padding:0.7rem 0.9rem; margin:0.6rem 0 1rem;
-  font-size:0.8rem}
-.dc-schema .dc-schema-title {font-weight:600; margin-bottom:0.35rem; font-family:inherit}
+.st-key-schema_box {margin:0.6rem 0 1rem}
+.st-key-schema_box [data-testid="stExpander"] details {border:1px dashed #3A5288 !important; border-radius:12px;
+  background:transparent}
+.st-key-schema_box [data-testid="stExpander"] summary {font-size:0.9rem}
+.st-key-schema_box [data-testid="stExpander"] summary [data-testid="stIconMaterial"] {color:#F4A259}
+.dc-schema {font-size:0.8rem}
 .dc-schema code {background:transparent; color:#F7F6F2; font-size:0.78rem; padding:0}
 .dc-schema div.dc-t {margin:0.15rem 0; line-height:1.45}
 .dc-question {opacity:0.7; font-size:0.85rem; margin-bottom:0.15rem}
@@ -171,8 +174,9 @@ def _schema_box(dataset: str) -> None:
         return
     rows = "".join(f'<div class="dc-t"><b><code>{html.escape(t["name"])}</code></b> '
                    f'<code>{html.escape(", ".join(t["columns"]))}</code></div>' for t in tables)
-    st.markdown(f'<div class="dc-schema"><div class="dc-schema-title">What\'s in this data</div>{rows}</div>',
-                unsafe_allow_html=True)
+    with st.container(key="schema_box"):
+        with st.expander("What's in this data", icon=":material/table_chart:", expanded=False):
+            st.markdown(f'<div class="dc-schema">{rows}</div>', unsafe_allow_html=True)
 
 
 def _sidebar(info: dict, names: list[str]) -> None:

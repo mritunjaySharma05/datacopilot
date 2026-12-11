@@ -247,8 +247,11 @@ At 1280 px: one row of 4 cards and a 736 px column. Screenshots: `data/results/m
   E-commerce / Olist, Brazil; IPL cricket / Matches, balls; Formula 1 / Races, drivers;
   Indian crops / 1997-2015. The selected card keeps the orange border, and the cards are still 2 x 2
   on phones.
-- **"What's in this data":** a dashed box under the example chips lists the selected dataset's tables
-  and columns in monospace.
+- **"What's in this data":** under the example chips, a collapsed `st.expander` (icon table_chart)
+  with a dashed border and the same width as the question bar. Opened, it lists the selected dataset's
+  tables and columns in monospace. It first shipped as an always-open dashed box and became an expander
+  on 2026-12-12. Checked for all 4 datasets at 1280 / 390 / 360 px: collapsed at start, the same width
+  and left edge as the bar (704 / 358 / 328 px), and no horizontal overflow when open.
   - **Source:** a new read-only endpoint, `GET /datasets/{name}/schema`, returns table and column names
     only (no sample values) from the same schema the gate and the prompt use. The UI gets it through
     `client.schema`, cached per session.
