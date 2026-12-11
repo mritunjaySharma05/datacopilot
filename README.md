@@ -40,7 +40,7 @@
 
 ## Why DataCopilot?
 
-Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when. DataCopilot gives each job to the part that can be trusted with it.
+Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when.<br> DataCopilot gives each job to the part that can be trusted with it.
 
 <table>
 <tr>
