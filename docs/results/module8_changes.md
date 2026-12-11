@@ -123,3 +123,40 @@ Accepted for the demo, as decided in Module 7.
   rate limit, LLM error, API down and restart, log lines).
 - pytest passes.
 - API memory after the e2e run: 518 MiB.
+
+## UI: dataset descriptions (D), example questions (A), refusal card (C)
+
+**What changed** (UI files only)
+- **D.** One line under the dataset picker says what the dataset holds and which years it covers. The
+  years come from the data: olist 2016-2018, ipl 2008-2026, f1 2014-2026, crop 1997-2015.
+- **A.** There are 3 example questions per dataset, as buttons that fill the question box. Each passes the
+  deployed gate (P 0.57-0.98, checked offline) and has a checked answer (README "Try these questions",
+  demo checklist). They sit in a "Try an example" expander, which is open only while no answer is shown.
+  That way, on a phone the answer appears right under the Ask button.
+- **C.** A refused question shows a card:
+  - **With a suggested dataset:** the card leads with "This looks like a question for the ipl dataset",
+    puts the reasons in a small "Why not olist" line, and shows a **Switch to ipl and ask again**
+    button that changes the dataset and re-asks the same question.
+  - **Without a suggestion:** the card shows the reasons and a tip to rephrase.
+- The last result is kept in session state, so these buttons can rerun the page. Changing the dataset
+  clears the old answer.
+
+**E: phone-width check** (local Docker with the stub LLM, system Chrome via Playwright, 2026-12-11)
+- **Sizes:** 390 x 844 (iPhone 12-15) and 360 x 740 (small Android).
+- **Flow:**
+  1. start;
+  2. pick crop and use an example;
+  3. get an answer;
+  4. ask an IPL question on olist, which is refused, and the suggestion appears;
+  5. Switch to ipl.
+- **No horizontal overflow on any screen**: the page width equals the window width at both sizes. The
+  Switch button is visible and works.
+- **Fixed during the check:**
+  - The example buttons were restyled from text-like to bordered buttons.
+  - The examples moved into the expander, so the answer is no longer below them.
+  - The refusal card with a suggestion was shortened.
+- **Not changed (a Dockerfile flag, outside "UI files only"):** Streamlit's "Deploy" toolbar button
+  shows when the page is opened on localhost. `--client.toolbarMode=viewer` in the UI image's command
+  would hide it everywhere. Proposed for the owner.
+- **Known:** the longest example ("What was the total wheat production in each year from 2005 to
+  2014?") is cut off with "..." on a 390 px button, but clicking it fills in the full question.

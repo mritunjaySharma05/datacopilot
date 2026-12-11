@@ -65,10 +65,16 @@ def _ask(dataset: str, question: str) -> None:
 
 def _refusal_card(result: dict) -> None:
     refusal = result.get("refusal") or {}
+    suggestion = refusal.get("suggestion")
     with st.container(border=True):
         st.markdown("**Not answered from this dataset**")
-        st.info(result["message"])
-        suggestion = refusal.get("suggestion")
+        if suggestion:   # the suggestion is what matters; the reasons are secondary on a small screen
+            st.info(f"This looks like a question for the {suggestion['dataset']} dataset.")
+            why = " ".join(r["text"] for r in refusal.get("reasons", [])[:2])
+            if why:
+                st.caption(f"Why not {result['dataset']}: {why}")
+        else:
+            st.info(result["message"])
         if suggestion:
             st.button(f"Switch to {suggestion['dataset']} and ask again", key="switch_dataset",
                       on_click=_switch_dataset, args=(suggestion["dataset"],), type="primary")
@@ -110,10 +116,11 @@ question = st.text_area("Question", key="question", placeholder=examples[0] if e
 if st.button("Ask", type="primary", disabled=not question.strip()):
     _ask(dataset, question)
 if examples:
-    st.caption("Try an example:")
-    cols = st.columns(len(examples))
-    for i, (col, text) in enumerate(zip(cols, examples)):
-        col.button(text, key=f"example_{dataset}_{i}", on_click=_set_question, args=(text,), type="tertiary")
+    # Open only while no answer is shown, so on a phone the answer comes right under the Ask button.
+    with st.expander("Try an example", expanded="result" not in st.session_state):
+        cols = st.columns(len(examples))
+        for i, (col, text) in enumerate(zip(cols, examples)):
+            col.button(text, key=f"example_{dataset}_{i}", on_click=_set_question, args=(text,))
 if st.session_state.pop("pending_ask", False) and question.strip():
     _ask(dataset, question)
 

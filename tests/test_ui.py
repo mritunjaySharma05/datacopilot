@@ -112,8 +112,8 @@ def test_app_shows_metric_tile_and_summary(fake_api):
     at.button[0].click().run()
     assert at.metric[0].label == "n" and at.metric[0].value == "2"
     assert not any("n: 2." in m.value for m in at.markdown)       # no repeated summary line
-    assert len(at.expander) == 1 and at.expander[0].label == "Show table"
-    assert len(at.expander[0].dataframe) == 1                      # the 1-row table is in the expander
+    tables = [e for e in at.expander if e.label == "Show table"]
+    assert len(tables) == 1 and len(tables[0].dataframe) == 1      # the 1-row table is in the expander
     assert not at.get("plotly_chart")
 
 
@@ -125,7 +125,8 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     at.text_area[0].input("Total per state?").run()
     at.button[0].click().run()
     assert not at.exception
-    assert len(at.get("plotly_chart")) == 1 and not at.expander   # table shown directly, not collapsed
+    assert len(at.get("plotly_chart")) == 1                        # table shown directly, not collapsed
+    assert [e.label for e in at.expander] == ["Try an example"]
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
     assert any("Names matched in the data: kerala → Kerala (used); also in data: Kerala State" in c.value
                for c in at.caption)
@@ -212,6 +213,7 @@ def test_refusal_card_switches_dataset_and_asks_again(monkeypatch):
     at.text_area[0].input("Which team won the IPL in 2008?").run()
     at.button[0].click().run()
     assert "This looks like a question for the ipl dataset" in at.info[0].value
+    assert any(c.value.startswith("Why not crop:") for c in at.caption)
     switch = at.button(key="switch_dataset")
     assert switch.label == "Switch to ipl and ask again"
     switch.click().run()
