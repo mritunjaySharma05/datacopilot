@@ -1,11 +1,11 @@
-# Handoff: DataCopilot, state as of 2026-11-18 (section 1b updated 2026-11-24; module status, section 8 and Module 6 errors updated 2026-12-08)
+# Handoff: DataCopilot, state as of 2026-11-18 (section 1b updated 2026-11-24; module status, section 8 and Module 6 errors updated 2026-12-08; current state, module status and section 9 updated 2026-12-11)
 
 For a fresh Claude Code session on a new machine (MacBook M2, 16 GB). Read this first,
 then `README.md`, `data/questions/README.md` and `data/features/README.md`.
-**Current state: Module 6 done (demo recorded 2026-12-08); next is Module 7. See section 8.**
+**Current state: Module 7 submitted (2026-12-11); next is Module 8 (final report, presentation, live demo). See section 9. The EC2 instance is stopped and stays stopped until the owner starts it.**
 
-Repo: https://github.com/mritunjaySharma05/datacopilot (branch `main`, 44 commits,
-233 tests passing on Windows / Python 3.13.2).
+Repo: https://github.com/mritunjaySharma05/datacopilot (branch `main`; 702 tests passing on
+macOS / Python 3.13 as of 2026-12-11).
 
 ---
 
@@ -158,8 +158,8 @@ only then.
 | 4. Answerability classifier + baseline vs validated experiments | Submitted (`docs/reports/DataCopilot_Module4_Submission.pdf`) |
 | 5. Docker + AWS deployment, login, logging | **Done** (report: `docs/reports/DataCopilot_Module5_Submission.pdf`; 2026-11-24): app in Docker, Groq provider, JSON logs done; AWS deployment via `infra/` (section 1b); plan `docs/notes/module5_plan.md`, `docs/notes/module5_aws_plan.md` |
 | 6. End-to-end integration, charts, auto insights | **Done** (demo recorded 2026-12-08; report `docs/reports/DataCopilot_Module6_Submission.pdf`): see section 8 |
-| 7. Functional, performance, security, UAT testing | **Next** |
-| 8. Final report, presentation, live demo | Not started |
+| 7. Functional, performance, security, UAT testing | **Submitted** (2026-12-11; report `docs/reports/DataCopilot_Module7_Report.pdf`, slides `docs/presentation/DataCopilot_Module7_Slides.pdf`, draft final report `docs/reports/DataCopilot_Draft_Final_Report.pdf`): see section 9 |
+| 8. Final report, presentation, live demo | **Next** (section 9) |
 
 ### What exists (by area)
 
@@ -397,6 +397,62 @@ details: `docs/results/integration.md`. Demo recorded 2026-12-08 on the live sit
 3. **Next: Module 7** (formal testing): gate vocabulary gap and sensitivity to unknown tokens, false refusals
    ("matches per season"), name-lookup limits, performance, security and UAT
    (`docs/results/integration.md` section 6).
+
+---
+
+## 9. Module 7: state, and Module 8 next steps (updated 2026-12-11)
+
+Plan: `docs/notes/module7_plan.md`. Results: `docs/results/module7_testing.md` (functional,
+performance, security, UAT, issues, final validation), `docs/results/module7_optimization.md`,
+`docs/results/module7_gate_optimization.md`, `docs/testing/uat/UAT_RESULTS.md`; cases in
+`docs/testing/test_cases.csv`.
+
+**Results**
+- **Test cases:** 60, of which 59 pass. The 1 failure is FT-GATE-06, the known false refusal
+  "matches played in each season", P 0.44. **Tests:** 702 pass.
+- **Speed and load:**
+  - Live site, PERF-02: server p95 1.95 s, client p95 3.31 s.
+  - Local, PERF-01: p95 1.64 s.
+  - No 5xx and no 429 under load.
+  - With the stub LLM the app handles about 10,800 requests per minute, so the Groq free plan is the
+    bottleneck.
+- **Security:** 2 defects found and fixed in `2609d3a`, now live:
+  - DuckDB file functions could run through generated SQL;
+  - there was no query timeout.
+  The secret scans (history, images, logs), the injection and read-only probes, and pip-audit all pass.
+  trivy found 31 Debian CVEs in the base image (I-15).
+- **UAT:** 4 anonymous external testers. Tasks 26 / 29 (90%), SUS 76.9. The main finding is that
+  refusals are not explained.
+- **Gate:** the retrained gate (dev 60 -> 71 / 80; test 157 -> 163 / 180, p = 0.26) is **not deployed**,
+  because it refused demo and e2e questions. The Module 4 gate stays.
+- **Test and held-out sets:** both are used up for Module 7 reporting. Do not tune anything on them.
+
+**Module 8 next steps** (pick only what fits before the demo; check each change on the Module 6 dev
+set plus the demo and e2e questions, never on test or held-out):
+1. **I-15: rebuild the base image before the demo.** Use the newest `python:3.13-slim-bookworm`
+   patch, pinned, then rescan with trivy and deploy with `infra/deploy.sh` while the instance is
+   stopped. Of the 31 high / critical Debian CVEs, 16 are fixable; the 2 critical ones with no fix
+   (zlib minizip, SQLite) are accepted.
+2. **I-10: give refusal reasons.** Say what is missing (no matching column or value). When another
+   dataset scores higher, name it. Scoring the question against each dataset takes the gate a few
+   milliseconds.
+3. **I-11: show ties.** For "most / top" questions, keep every row tied for first instead of using
+   `LIMIT 1` (MI and CSK both have 5 titles).
+4. **I-12: English categories.** Add an olist domain note: join `product_category_name_translation`.
+5. **I-13: CSV rounding.** Offer an optional rounded CSV (the values are unrounded now, e.g.
+   `67305067.70000000`).
+6. Gate vocabulary from the domain notes (champion, title, final, produces) and accent-insensitive
+   matching ("Perez" vs "Pérez") are good candidates but riskier. Measure them before demo day, or
+   leave them as future work.
+
+**Operations**
+- **Instance:** the EC2 instance is **stopped (checked 2026-12-11)** and stays stopped. Only the owner
+  starts it, for the demo window: `aws login`, `infra/start.sh`, then `infra/stop.sh` afterwards.
+  Deploys work with the instance stopped. Delete the stack only after Module 8.
+- **Groq free plan:** 1,000 requests per day and 8,000 tokens per minute. Do not run evaluations on
+  demo day.
+- **Rules:** no demo video link anywhere in the repo. The unredacted Module 5 report stays untracked.
+  The account id never appears in tracked files (a pytest guard checks this).
 
 ---
 

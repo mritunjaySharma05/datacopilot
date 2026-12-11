@@ -8,8 +8,8 @@
 | 4 | Answerability classifier + baseline vs validated pipeline experiments | Submitted |
 | 5 | Docker + AWS/GCP deployment, login, logging | Done: cloud deployment and validation (Groq gpt-oss-120b 51.1% vs Ollama 33.3% strict, McNemar p = 0.0004); report `docs/reports/DataCopilot_Module5_Submission.pdf` |
 | 6 | End-to-end integration, charts, auto insights | Done (demo recorded 2026-12-08): report `docs/reports/DataCopilot_Module6_Submission.pdf`, details `docs/results/integration.md` (e2e 8 of 8 local and cloud; dev strict 13 -> 29 of 30; post-freeze test check 51.1% -> 55.6% strict, p = 0.39, relaxed 61.1% -> 73.3%, p = 0.013); demo script `docs/demo/DEMO_CHECKLIST.md` |
-| 7 | Functional, performance, security, UAT testing; user guide; answerability vocabulary gap ("sixes", "economy", "podiums", lowercase names) | Next |
-| 8 | Final report, presentation, live demo | Not started |
+| 7 | Functional, performance, security, UAT testing; user guide; answerability vocabulary gap ("sixes", "economy", "podiums", lowercase names) | Submitted (2026-12-11): report `docs/reports/DataCopilot_Module7_Report.pdf`, slides `docs/presentation/DataCopilot_Module7_Slides.pdf`, draft final report `docs/reports/DataCopilot_Draft_Final_Report.pdf`. Results: 60 cases, 59 pass, 1 known fail (FT-GATE-06); 702 tests; live p95 1.95 s; 2 security defects fixed; UAT with 4 testers, 26 / 29 tasks (90%), SUS 76.9; gate retrain evaluated, not deployed (`docs/results/module7_testing.md`) |
+| 8 | Final report, presentation, live demo | Next: I-10 refusal reasons, I-11 ties, I-12 English categories, I-13 CSV rounding, I-15 base image rebuild before the demo |
 
 ## Scope lock
 Scope is locked after Module 2. If behind schedule, drop in this order:

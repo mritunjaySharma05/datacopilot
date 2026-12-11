@@ -44,7 +44,15 @@ Python · Pandas · DuckDB · SQLite / PostgreSQL · SQLAlchemy · scikit-learn 
 
 ## Project status
 
-Modules 1–4 submitted (Module 4 report: [DataCopilot_Module4_Submission.pdf](docs/reports/DataCopilot_Module4_Submission.pdf)). Module 5 (cloud deployment and validation) done, report in [docs/reports/](docs/reports/DataCopilot_Module5_Submission.pdf): on the 90 Module 4 test questions, Groq gpt-oss-120b scores 51.1% vs Ollama 33.3% strict (exact McNemar p = 0.0004; [details](docs/results/groq_vs_ollama.md)). Module 6 (end-to-end integration) done, report [DataCopilot_Module6_Submission.pdf](docs/reports/DataCopilot_Module6_Submission.pdf): end-to-end checks 8 of 8 locally and in the cloud; on the new dev set, strict accuracy 13 -> 29 of 30 with domain notes and name lookup; post-freeze check on the 90 test questions, strict 51.1% -> 55.6% (p = 0.39), relaxed 61.1% -> 73.3% (p = 0.013) ([integration report](docs/results/integration.md)). Next: Module 7 (formal testing). Progress per module: [docs/planning/milestones.md](docs/planning/milestones.md).
+Modules 1–4 submitted (Module 4 report: [DataCopilot_Module4_Submission.pdf](docs/reports/DataCopilot_Module4_Submission.pdf)). Module 5 (cloud deployment and validation) done, report in [docs/reports/](docs/reports/DataCopilot_Module5_Submission.pdf): on the 90 Module 4 test questions, Groq gpt-oss-120b scores 51.1% vs Ollama 33.3% strict (exact McNemar p = 0.0004; [details](docs/results/groq_vs_ollama.md)). Module 6 (end-to-end integration) done, report [DataCopilot_Module6_Submission.pdf](docs/reports/DataCopilot_Module6_Submission.pdf): end-to-end checks 8 of 8 locally and in the cloud; on the new dev set, strict accuracy 13 -> 29 of 30 with domain notes and name lookup; post-freeze check on the 90 test questions, strict 51.1% -> 55.6% (p = 0.39), relaxed 61.1% -> 73.3% (p = 0.013) ([integration report](docs/results/integration.md)). Module 7 (testing and validation) done, report [DataCopilot_Module7_Report.pdf](docs/reports/DataCopilot_Module7_Report.pdf) (slides: [DataCopilot_Module7_Slides.pdf](docs/presentation/DataCopilot_Module7_Slides.pdf), [draft final report](docs/reports/DataCopilot_Draft_Final_Report.pdf)):
+- **Test cases:** 60, of which 59 pass. The 1 failure, FT-GATE-06, is a known false refusal.
+- **Automated tests:** 702 pass.
+- **Speed and load:** on the live site the server p95 is 1.95 s, with 0 errors under load.
+- **Security:** 2 defects found and fixed (file access through SQL, no query timeout). The injection, secret and dependency scans pass.
+- **UAT:** 4 external testers completed 26 of 29 tasks (90%), with a mean SUS of 76.9.
+- **Gate:** a retrained answerability gate was evaluated and not deployed.
+
+Details: [testing report](docs/results/module7_testing.md), [UAT results](docs/testing/uat/UAT_RESULTS.md), [user guide](docs/deployment/USER_GUIDE.md). Next: Module 8 (final report, presentation, live demo). Progress per module: [docs/planning/milestones.md](docs/planning/milestones.md).
 
 ## Module 4 results
 
@@ -61,6 +69,8 @@ More: [report (PDF)](docs/reports/DataCopilot_Module4_Submission.pdf) · [one-pa
 Module 5: Docker + AWS (Sydney), HTTPS with login, CloudWatch logging. [Architecture](docs/deployment/ARCHITECTURE.md) · [Deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md) · [User guide](docs/deployment/USER_GUIDE.md) · [Module 5 report (PDF)](docs/reports/DataCopilot_Module5_Submission.pdf)
 
 Module 6 (integration): [integration report](docs/results/integration.md) · [demo checklist](docs/demo/DEMO_CHECKLIST.md) · [Module 6 report (PDF)](docs/reports/DataCopilot_Module6_Submission.pdf)
+
+Module 7 (testing): [testing report](docs/results/module7_testing.md) · [optimization](docs/results/module7_optimization.md) · [UAT results](docs/testing/uat/UAT_RESULTS.md) · [test cases](docs/testing/test_cases.csv) · [Module 7 report (PDF)](docs/reports/DataCopilot_Module7_Report.pdf) · [slides (PDF)](docs/presentation/DataCopilot_Module7_Slides.pdf)
 
 ## Project structure
 
