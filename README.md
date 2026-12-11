@@ -6,13 +6,15 @@
 
 <img src="docs/assets/datacopilot_typing.svg" alt="Example questions typed in English and Hinglish, with their answers" width="100%">
 
-![Python](https://img.shields.io/badge/Python-3.13-2b4c7e?style=for-the-badge&logo=python&logoColor=white)
-![DuckDB](https://img.shields.io/badge/DuckDB-SQL-2b4c7e?style=for-the-badge&logo=duckdb&logoColor=white)
-![AWS](https://img.shields.io/badge/AWS-Deployed-2b4c7e?style=for-the-badge&logo=amazonwebservices&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-702_passing-2b4c7e?style=for-the-badge&logo=pytest&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-2b4c7e?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.13-F4A259?style=flat-square&logo=python&logoColor=white&labelColor=14213D)
+![DuckDB](https://img.shields.io/badge/DuckDB-SQL-F4A259?style=flat-square&logo=duckdb&logoColor=white&labelColor=14213D)
+![AWS](https://img.shields.io/badge/AWS-deployed-F4A259?style=flat-square&labelColor=14213D)
+![Tests](https://img.shields.io/badge/tests-702_passing-F4A259?style=flat-square&logo=pytest&logoColor=white&labelColor=14213D)
+![License](https://img.shields.io/badge/license-MIT-F4A259?style=flat-square&labelColor=14213D)
 
-[Report](docs/reports/DataCopilot_Draft_Final_Report.pdf) · [User guide](docs/deployment/USER_GUIDE.md) · [Slides](docs/presentation/DataCopilot_Module7_Slides.pdf)
+[![Report](https://img.shields.io/badge/Read_the_report-14213D?style=for-the-badge&logo=adobeacrobatreader&logoColor=F4A259)](docs/reports/DataCopilot_Draft_Final_Report.pdf)
+[![User guide](https://img.shields.io/badge/User_guide-14213D?style=for-the-badge&logo=gitbook&logoColor=F4A259)](docs/deployment/USER_GUIDE.md)
+[![Slides](https://img.shields.io/badge/Slides-14213D?style=for-the-badge&logo=googleslides&logoColor=F4A259)](docs/presentation/DataCopilot_Module7_Slides.pdf)
 
 <sub>Capstone project, Saras AI Institute · Mritunjay Sharma · Supervisor: Akshay Taneja</sub>
 
