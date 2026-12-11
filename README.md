@@ -40,17 +40,42 @@
 
 ## Why DataCopilot?
 
-Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when. DataCopilot gives each job to the part that can be trusted with it:
+Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when. DataCopilot gives each job to the part that can be trusted with it.
 
-| | |
-|---|---|
-| **No invented numbers** | The LLM only writes SQL; the database (DuckDB, or SQLite for olist) computes the answer |
-| **Knows when to say no** | An ML gate refuses questions the data can't answer, before the LLM is called |
-| **Safe by design** | Only one read-only SELECT is allowed, and the database is locked down |
-| **Checkable** | Every answer shows its SQL, the names it matched and a CSV download |
+<table>
+<tr>
+<td width="50%" valign="top">
+<b>No invented numbers</b><br>
+The LLM only writes SQL. The database (DuckDB, or SQLite for olist) computes every answer.
+</td>
+<td width="50%" valign="top">
+<b>Knows when to say no</b><br>
+An ML gate refuses questions the data can't answer, before the LLM is even called.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>Safe by design</b><br>
+Only one read-only SELECT is allowed, and the database itself is locked down.
+</td>
+<td width="50%" valign="top">
+<b>Checkable</b><br>
+Every answer shows its SQL, the names it matched in the data, and a CSV download.
+</td>
+</tr>
+</table>
 
-> [!NOTE]
-> Works on four real datasets: Brazilian e-commerce (olist), IPL cricket, Formula 1, and Indian crop production. Questions can be in English or Hinglish, for example *"Kerala mein kitne districts hain?"*
+**Four real datasets:**
+
+| Dataset | What's inside | Size |
+|---|---|---|
+| `olist` | Brazilian e-commerce: orders, payments, products, sellers, reviews | 99,441 orders |
+| `ipl` | Indian Premier League matches and ball-by-ball deliveries | 1,243 matches |
+| `f1` | Formula 1 races, results, drivers and teams | 2014 to 2026 |
+| `crop` | Indian crop production by state, district, crop and year | 246,091 rows |
+
+> [!TIP]
+> Ask in English or Hinglish: *"Kerala mein kitne districts hain?"* works just like *"How many districts does Kerala have?"*
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
 
