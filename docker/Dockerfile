@@ -6,7 +6,8 @@
 # Images contain code and the 3 KB answerability model only: no data (mounted at /data
 # or synced from S3), no .env and no API keys (passed as environment variables at run time).
 
-ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
+# Pinned by digest (Module 8, I-15): the 2026-11-24 rebuild of 3.13.18-slim-bookworm with Debian fixes.
+ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 
 # ---------- shared base: non-root user, no .pyc files, unbuffered logs ----------
 FROM ${PYTHON_IMAGE} AS base
@@ -15,6 +16,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONPATH=/app/src
+# Debian security fixes newer than the base image (Module 8, I-15: trivy found 16 fixable high / critical
+# CVEs in the pinned image). The result depends on the build date; the trivy scan in
+# docs/results/module8_changes.md records the build that was deployed.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 

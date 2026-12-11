@@ -90,3 +90,36 @@ Messages for the Module 7 and UAT refusals (crop, olist, f1 and ipl):
 
 **Check:** tests only, no LLM. The UAT example `67305067.70000000` is now `67305068` in the rounded file,
 and stays `67305067.7` in the exact one.
+
+## I-15: patched base image
+
+**What changed**
+- `docker/Dockerfile` and `docker-compose.e2e.yml` pin `python:3.13.18-slim-bookworm` **by digest**
+  (`sha256:f0fa218d...`, Docker Hub's 2026-11-24 rebuild). 3.13.18 is still the newest 3.13 patch on
+  bookworm. The local copy used in Module 7 was the 2026-11-05 build.
+- The base stage runs `apt-get update && apt-get upgrade -y`, because the 2026-11-24 rebuild still had
+  the same Debian package versions (12.15): the 16 fixable findings stayed after re-pinning alone. The
+  result depends on the build date, so the scan below records this build.
+
+**trivy 0.57.1, HIGH / CRITICAL** (both images, 2026-12-11)
+
+| Build | Total | Critical | With a Debian fix | Secrets |
+|---|---|---|---|---|
+| Module 7 (SEC-H-02) | 31 | 2 | 16 | 0 |
+| New digest only | 31 | 2 | 16 | 0 |
+| **New digest + `apt-get upgrade`** | **15** | 2 | **0** | 0 |
+
+**What remains, with no Debian fix yet:**
+- zlib CVE-2023-45853 (critical). It is in minizip, which the app does not use.
+- SQLite: CVE-2025-7458 (critical) plus 4 high (FTS5, session changesets, a heap overflow). The app only
+  sends one validated SELECT over its own read-only file, and doesn't use FTS5 or sessions.
+- ncurses, systemd / udev, gzip, acl, perl-base: none are used at run time by the app's processes.
+- Both containers run as a non-root user, and only Caddy is exposed (80 / 443).
+
+Accepted for the demo, as decided in Module 7.
+
+**Checks on the new images**
+- Local e2e (`docker-compose.e2e.yml`, stub LLM): **8 / 8 pass** (health, answer, refusal, invalid SQL,
+  rate limit, LLM error, API down and restart, log lines).
+- pytest passes.
+- API memory after the e2e run: 518 MiB.
