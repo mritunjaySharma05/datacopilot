@@ -63,6 +63,19 @@ def datasets() -> list[dict]:
     return get_store().list()
 
 
+@app.get("/datasets/{name}/schema")
+def dataset_schema(name: str):
+    """Tables and column names of one dataset, for the UI's "What's in this data" box (no sample values)."""
+    try:
+        ds = get_store().get(name)
+    except service.UnknownDatasetError:
+        return JSONResponse({"detail": f"Unknown dataset {name!r}"}, status_code=404)
+    except service.DatasetUnavailableError as err:
+        return JSONResponse({"detail": str(err)}, status_code=503)
+    return {"dataset": name, "tables": [{"name": t, "columns": [c["name"] for c in cols]}
+                                        for t, cols in ds.schema.items()]}
+
+
 @app.post("/ask")
 def ask(req: AskRequest):
     """Answer a question about one dataset (status answered / refused / failed); logs one JSON line."""

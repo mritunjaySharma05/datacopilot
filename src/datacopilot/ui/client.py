@@ -45,6 +45,11 @@ def datasets(base: str | None = None) -> list[str]:
     return [d["name"] for d in _get("/datasets", base) if d.get("available")]
 
 
+def schema(dataset: str, base: str | None = None) -> list[dict]:
+    """[{"name": table, "columns": [...]}, ...] for one dataset (GET /datasets/{name}/schema)."""
+    return _get(f"/datasets/{dataset}/schema", base).get("tables", [])
+
+
 def ask(dataset: str, question: str, base: str | None = None, timeout: float = TIMEOUT_S) -> dict:
     """POST /ask; returns the result dict (status answered / refused / failed) or raises APIError."""
     try:

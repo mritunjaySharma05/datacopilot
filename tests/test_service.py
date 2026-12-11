@@ -265,3 +265,15 @@ def test_refusal_did_you_mean_only_without_a_suggestion(tmp_path):
     assert r["status"] == "refused" and r["refusal"]["suggestion"] is None
     assert "pondicherry" in nm["words"] and nm["did_you_mean"] == ["Pondichérry"]
     assert "Did you mean 'Pondichérry'?" in r["message"]
+
+
+def test_schema_endpoint_lists_tables_and_columns(monkeypatch, store):
+    monkeypatch.setattr(api, "get_store", lambda: store)
+    c = TestClient(api.app)
+    body = c.get("/datasets/crop/schema").json()
+    assert body["dataset"] == "crop"
+    [table] = body["tables"]
+    assert table["name"] == "crop_production" and table["columns"][:2] == ["state_name", "crop_year"]
+    assert "samples" not in str(body)
+    assert c.get("/datasets/nope/schema").status_code == 404
+    assert c.get("/datasets/ipl/schema").status_code == 503

@@ -10,6 +10,7 @@ Chart / Table / SQL tabs, footer with time and CSV) or a refusal card with "Swit
 The About sidebar starts collapsed. The last result is kept in session state so buttons can rerun.
 """
 import base64
+import html
 import sys
 from pathlib import Path
 
@@ -38,13 +39,14 @@ EXAMPLES = {
               "How many orders were placed in each month of 2017?",
               "Which product category has the most products?"],
 }
-# Dataset cards: icon, short coverage (years from the data, 2026-12-11) and a one-line description.
+# Dataset cards: icon, title and subtitle; and a one-line description (years from the data, 2026-12-11).
 CARDS = {
-    "olist": (":material/shopping_cart:", "Shop · 2016-18"),
-    "ipl": (":material/sports_cricket:", "2008-2026"),
-    "f1": (":material/sports_motorsports:", "2014-2026"),
-    "crop": (":material/agriculture:", "India · 1997-2015"),
+    "olist": (":material/shopping_cart:", "E-commerce", "Olist, Brazil"),
+    "ipl": (":material/sports_cricket:", "IPL cricket", "Matches, balls"),
+    "f1": (":material/sports_motorsports:", "Formula 1", "Races, drivers"),
+    "crop": (":material/agriculture:", "Indian crops", "1997–2015"),
 }
+TRUST = [":material/check: SQL shown", ":material/lock: Read-only", ":material/download: CSV export"]
 DESCRIPTIONS = {
     "olist": "Brazilian online shop, 2016-2018: orders, payments, products and categories, sellers, customers, reviews.",
     "ipl": "Indian Premier League cricket, 2008-2026: every match (teams, venue, winner) and every ball bowled.",
@@ -57,9 +59,30 @@ CSS = """
 .dc-header img {width:64px; height:64px; border-radius:14px}
 .dc-header .dc-title {font-size:2.1rem; font-weight:700; line-height:1.15; margin-top:0.35rem}
 .dc-header .dc-tag {opacity:0.8; font-size:0.95rem}
-.st-key-ds_cards button {width:100%; min-height:4.4rem; border-radius:14px; border:1px solid #2C4170;
-  background:#1E2F55; white-space:pre-line; line-height:1.25}
-.st-key-ds_cards button p {font-size:0.82rem}
+.st-key-trust {margin:0 auto}
+.st-key-trust [role="radiogroup"] {justify-content:center}
+.st-key-trust button {opacity:1 !important; background:transparent !important; border:1px solid #2C4170 !important;
+  color:#F7F6F2 !important; cursor:default !important; font-size:0.78rem}
+.st-key-trust button p, .st-key-trust button span {color:#F7F6F2 !important}
+.dc-step {display:flex; align-items:center; gap:0.55rem; font-weight:600; font-size:0.95rem; margin:0.9rem 0 0.35rem}
+.dc-step span {display:inline-flex; align-items:center; justify-content:center; width:1.5rem; height:1.5rem;
+  border-radius:50%; background:#F7E3CC; color:#14213D; font-size:0.8rem; font-weight:700}
+.st-key-ds_cards button {width:100%; min-height:5.2rem; border-radius:14px; border:1px solid #2C4170;
+  background:#1E2F55; line-height:1.25; padding:0.7rem 0.85rem; justify-content:flex-start}
+.st-key-ds_cards button > div {width:100%; justify-content:flex-start}
+.st-key-ds_cards button span[data-has-shortcut] {display:flex; flex-direction:column; align-items:flex-start;
+  gap:0.3rem; width:100%}
+.st-key-ds_cards button [data-testid="stMarkdownContainer"] {text-align:left; width:100%}
+.st-key-ds_cards button [data-testid="stIconMaterial"] {color:#F4A259; font-size:1.35rem}
+.st-key-ds_cards button p {font-size:0.82rem; text-align:left}
+.dc-schema {border:1px dashed #3A5288; border-radius:12px; padding:0.7rem 0.9rem; margin:0.6rem 0 1rem;
+  font-size:0.8rem}
+.dc-schema .dc-schema-title {font-weight:600; margin-bottom:0.35rem; font-family:inherit}
+.dc-schema code {background:transparent; color:#F7F6F2; font-size:0.78rem; padding:0}
+.dc-schema div.dc-t {margin:0.15rem 0; line-height:1.45}
+.dc-question {opacity:0.7; font-size:0.85rem; margin-bottom:0.15rem}
+.dc-answer {font-size:28px; font-weight:700; line-height:1.25; margin:0.1rem 0 0.4rem}
+@media (max-width: 640px) {.dc-answer {font-size:21px}}
 @media (max-width: 640px) {
   .st-key-ds_cards [data-testid="stHorizontalBlock"] {flex-wrap:wrap; gap:0.5rem}
   .st-key-ds_cards [data-testid="stColumn"] {flex:1 1 calc(50% - 0.5rem) !important;
@@ -106,6 +129,7 @@ def _example_picked(key: str) -> None:
 
 def _ask(dataset: str, question: str) -> None:
     with st.spinner("Writing and checking SQL..."):
+        st.session_state["asked"] = question
         try:
             st.session_state["result"] = client.ask(dataset, question)
         except client.APIError as err:
@@ -119,6 +143,36 @@ def _header() -> None:
             if LOGO.exists() else "")
     st.markdown(f'<div class="dc-header">{logo}<div class="dc-title">DataCopilot</div>'
                 f'<div class="dc-tag">{TAGLINE}</div></div>', unsafe_allow_html=True)
+
+
+def _trust_chips() -> None:
+    """Three small outlined chips under the header (display only: disabled pills)."""
+    st.pills("Trust", TRUST, key="trust", disabled=True, label_visibility="collapsed")
+
+
+def _step(n: int, text: str) -> None:
+    st.markdown(f'<div class="dc-step"><span>{n}</span>{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
+def _schema_tables(dataset: str) -> list[dict] | None:
+    """Tables and columns from the API (cached per session); None if the API has no schema endpoint."""
+    cache = st.session_state.setdefault("schemas", {})
+    if dataset not in cache:
+        try:
+            cache[dataset] = client.schema(dataset)
+        except client.APIError:
+            cache[dataset] = None
+    return cache[dataset]
+
+
+def _schema_box(dataset: str) -> None:
+    tables = _schema_tables(dataset)
+    if not tables:
+        return
+    rows = "".join(f'<div class="dc-t"><b><code>{html.escape(t["name"])}</code></b> '
+                   f'<code>{html.escape(", ".join(t["columns"]))}</code></div>' for t in tables)
+    st.markdown(f'<div class="dc-schema"><div class="dc-schema-title">What\'s in this data</div>{rows}</div>',
+                unsafe_allow_html=True)
 
 
 def _sidebar(info: dict, names: list[str]) -> None:
@@ -143,8 +197,8 @@ def _dataset_cards(names: list[str], selected: str) -> None:
                 unsafe_allow_html=True)
     with st.container(key="ds_cards"):
         for col, name in zip(st.columns(len(names)), names):
-            icon, coverage = CARDS.get(name, (None, ""))
-            col.button(f"**{name}**  \n{coverage}", key=f"ds_{name}", icon=icon, on_click=_pick_dataset,
+            icon, title, subtitle = CARDS.get(name, (None, name, ""))
+            col.button(f"**{title}**  \n{subtitle}", key=f"ds_{name}", icon=icon, on_click=_pick_dataset,
                        args=(name,), use_container_width=True)
     if DESCRIPTIONS.get(selected):
         st.caption(DESCRIPTIONS[selected])
@@ -184,11 +238,13 @@ def _answer_card(result: dict) -> None:
     is_metric = chart.get("type") == "metric" and bool(result["rows"])
     figure = charts.make_figure(chart, result["columns"], result["rows"])
     with st.container(border=True, key="answer_card"):
-        st.markdown(f'<div class="dc-source">Answered from {result["dataset"]} data</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="dc-source">Answered from {result["dataset"]} data</div>'
+                    f'<div class="dc-question">{html.escape(result.get("question") or st.session_state.get("asked", ""))}</div>',
+                    unsafe_allow_html=True)
         if is_metric:  # one value: the tile is the answer; no repeated summary line
             st.metric(charts.label(chart.get("y")), charts.fmt(result["rows"][0][0]))
         elif result.get("summary"):
-            st.markdown(f"**{result['summary']}**")
+            st.markdown(f'<div class="dc-answer">{html.escape(result["summary"])}</div>', unsafe_allow_html=True)
         labels = (["Chart"] if figure is not None else []) + ["Table", "SQL"]
         tabs = dict(zip(labels, st.tabs(labels)))
         if figure is not None:
@@ -227,6 +283,7 @@ st.set_page_config(page_title="DataCopilot", page_icon=str(LOGO) if LOGO.exists(
                    layout="centered", initial_sidebar_state="collapsed")
 st.markdown(CSS, unsafe_allow_html=True)
 _header()
+_trust_chips()
 
 try:
     info = client.health()
@@ -244,9 +301,11 @@ if not names:
 if st.session_state.get("dataset") not in names:
     st.session_state["dataset"] = names[0]
 dataset = st.session_state["dataset"]
+_step(1, "Pick a dataset")
 _dataset_cards(names, dataset)
 
 examples = EXAMPLES.get(dataset, [])
+_step(2, "Ask a question")
 with st.form("ask_form", border=False):
     q_col, b_col = st.columns([5, 1])
     q_col.text_input("Question", key="question", placeholder=examples[0] if examples else "Ask a question",
@@ -255,6 +314,7 @@ with st.form("ask_form", border=False):
 if examples:
     st.pills("Examples", examples, key=f"examples_{dataset}", label_visibility="collapsed",
              on_change=_example_picked, args=(f"examples_{dataset}",))
+_schema_box(dataset)
 
 question = st.session_state.get("question", "")
 if submitted or st.session_state.pop("pending_ask", False):

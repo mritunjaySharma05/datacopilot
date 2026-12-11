@@ -22,6 +22,15 @@ BAR = {**ANSWER, "sql": "SELECT state, SUM(p) AS total FROM t GROUP BY state", "
                  {"words": ["kerala"], "value": "Kerala State", "rows": 1, "used": False}]}
 
 
+SCHEMA = [{"name": "crop_production", "columns": ["state_name", "crop_year", "crop", "production"]}]
+
+
+@pytest.fixture(autouse=True)
+def no_real_api(monkeypatch):
+    """Any client call a test does not fake goes to a closed port and fails fast (no real HTTP)."""
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:9")
+
+
 def response(status=200, body=None, reason="OK"):
     r = MagicMock(status_code=status, reason=reason)
     r.json.return_value = body
@@ -78,6 +87,7 @@ def fake_api(monkeypatch):
     monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok",
                                                              "llm": {"provider": "fake", "model": "m"}})
     monkeypatch.setattr(client, "datasets", lambda base=None: ["crop", "ipl"])
+    monkeypatch.setattr(client, "schema", lambda dataset, base=None: SCHEMA)
 
     def ask(dataset, question, base=None, timeout=None):
         calls.append((dataset, question))
@@ -179,6 +189,7 @@ def _fake_two_datasets(monkeypatch, replies):
     calls = []
     monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok", "llm": {"provider": "fake", "model": "m"}})
     monkeypatch.setattr(client, "datasets", lambda base=None: ["crop", "ipl"])
+    monkeypatch.setattr(client, "schema", lambda dataset, base=None: SCHEMA)
 
     def ask(dataset, question, base=None, timeout=None):
         calls.append((dataset, question))
@@ -274,3 +285,34 @@ def test_layout_centered_answer_footer_and_empty_question(monkeypatch):
     at.button(key="ask").click().run()
     assert any("Answered from crop data" in m.value for m in at.markdown)
     assert any(c.value.startswith("Read-only SQL · 1.5 s") for c in at.caption)
+
+
+def test_schema_client_returns_tables(monkeypatch):
+    get = MagicMock(return_value=response(body={"dataset": "crop", "tables": [{"name": "t", "columns": ["a"]}]}))
+    monkeypatch.setattr(client.requests, "get", get)
+    assert client.schema("crop", "http://x") == [{"name": "t", "columns": ["a"]}]
+    assert get.call_args.args[0] == "http://x/datasets/crop/schema"
+
+
+def test_header_chips_steps_and_schema_box(monkeypatch):
+    _fake_two_datasets(monkeypatch, [BAR])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    trust = at.button_group(key="trust")
+    assert [str(o) for o in trust.options] == ["SQL shown", "Read-only", "CSV export"]   # icons shown separately
+    html_blocks = " ".join(m.value for m in at.markdown)
+    assert "Pick a dataset" in html_blocks and "Ask a question" in html_blocks
+    assert "What&#x27;s in this data" in html_blocks or "What's in this data" in html_blocks
+    assert "crop_production" in html_blocks and "state_name, crop_year, crop, production" in html_blocks
+    at.text_input(key="question").input("Total per state?")
+    at.button(key="ask").click().run()
+    answer = " ".join(m.value for m in at.markdown)
+    assert 'class="dc-question">Total per state?' in answer and 'class="dc-answer">Punjab has the highest' in answer
+
+
+def test_schema_box_hidden_when_the_api_has_no_schema(monkeypatch):
+    _fake_two_datasets(monkeypatch, [ANSWER])
+    def no_schema(dataset, base=None):
+        raise client.APIError("HTTP 404: Not Found")
+    monkeypatch.setattr(client, "schema", no_schema)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception and 'class="dc-schema"' not in " ".join(m.value for m in at.markdown)

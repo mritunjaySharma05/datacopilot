@@ -236,3 +236,26 @@ at 390 x 844 and 360 x 740:
 - the Switch button is visible.
 
 At 1280 px: one row of 4 cards and a 736 px column. Screenshots: `data/results/module8_local/ui_screens_v2/`.
+
+## UI closer to the mockup (owner request, 2026-12-12)
+
+- **Header:** three small outlined chips under the tagline: "SQL shown", "Read-only", "CSV export"
+  (Material icons check / lock / download; display-only disabled pills).
+- **Numbered steps:** "1  Pick a dataset" above the cards and "2  Ask a question" above the bar, each
+  with an orange-cream circle.
+- **Dataset cards:** the icon is at the top left, with the title and subtitle left-aligned under it:
+  E-commerce / Olist, Brazil; IPL cricket / Matches, balls; Formula 1 / Races, drivers;
+  Indian crops / 1997-2015. The selected card keeps the orange border, and the cards are still 2 x 2
+  on phones.
+- **"What's in this data":** a dashed box under the example chips lists the selected dataset's tables
+  and columns in monospace.
+  - **Source:** a new read-only endpoint, `GET /datasets/{name}/schema`, returns table and column names
+    only (no sample values) from the same schema the gate and the prompt use. The UI gets it through
+    `client.schema`, cached per session.
+  - **Fallback:** if the API has no such endpoint, the box is left out.
+- **Answer card:** "Answered from <dataset> data", the question in small muted text, the answer
+  sentence in large bold (28 px; 21 px at 640 px and below, so it doesn't push the chart off a phone
+  screen), then the tabs and the footer as before.
+- **Checked** at 1280, 390 and 360 px: the cards are in 1 row on desktop and 2 x 2 on phones, there is
+  no horizontal overflow on the start, answer or refusal screens, and the Switch button is visible.
+  Screenshots: `data/results/module8_local/ui_screens_v3/`.
