@@ -7,6 +7,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("cloud_session", SCRIPTS / "cloud_session.py")
@@ -134,8 +136,30 @@ def test_check_s3_needs_all_blocks_and_403():
 def test_check_deployed_compares_tags_with_head():
     ssm = lambda iid, cmd: "reg/datacopilot/api:abc\nreg/datacopilot/ui:abc\ncaddy:2"  # noqa: E731
     assert cs.check_deployed("i-1", "abc", ssm=ssm)["passed"]
-    assert not cs.check_deployed("i-1", "def", ssm=ssm)["passed"]
+    assert not cs.check_deployed("i-1", "def", ssm=ssm, same=lambda tag, head: False)["passed"]
+    assert cs.check_deployed("i-1", "def", ssm=ssm, same=lambda tag, head: True)["passed"]   # test-only commits since
     assert not cs.check_deployed("i-1", "abc", ssm=lambda i, c: "reg/datacopilot/api:abc")["passed"]
+    mixed = lambda iid, cmd: "reg/datacopilot/api:abc\nreg/datacopilot/ui:old"  # noqa: E731
+    assert not cs.check_deployed("i-1", "abc", ssm=mixed)["passed"]
+
+
+def test_same_app_uses_git_diff_on_app_paths():
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0 if cmd[3] == "cf79ce7e343b" else 1)
+    assert cs.same_app("x", "x", run=run) and calls == []
+    assert cs.same_app("cf79ce7e343b", "a2017a89f8a2", run=run)
+    assert calls[0] == ["git", "diff", "--quiet", "cf79ce7e343b", "a2017a89f8a2", "--", "src", "models", "docker"]
+    assert not cs.same_app("other", "a2017a89f8a2", run=run)
+
+
+def test_same_app_on_this_repo_test_only_commit():
+    have = subprocess.run(["git", "cat-file", "-e", "cf79ce7e343b^{commit}"], cwd=SCRIPTS.parent).returncode == 0
+    if not have:
+        pytest.skip("shallow clone: commit cf79ce7 not available")
+    assert cs.same_app("cf79ce7e343b", "a2017a89f8a2")      # a2017a8 changed only a test file
 
 
 def test_ssm_run_waits_for_the_invocation():

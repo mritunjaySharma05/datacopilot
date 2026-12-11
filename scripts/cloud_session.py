@@ -229,10 +229,21 @@ def check_s3(bucket: str, run: Callable = subprocess.run, http=requests) -> dict
             "public_access_block": settings, "anonymous_http": anon}
 
 
-def check_deployed(instance_id: str, head: str, ssm: Callable = ssm_run) -> dict:
-    """The running api / ui images carry the tag of the current commit (deploy done before the start)."""
+APP_PATHS = ("src", "models", "docker")     # what the images are built from (as in infra/deploy.sh)
+
+
+def same_app(tag: str, head: str, run: Callable = subprocess.run) -> bool:
+    """True if nothing the images are built from changed between commit `tag` and `head`."""
+    if tag == head:
+        return True
+    out = run(["git", "diff", "--quiet", tag, head, "--", *APP_PATHS], cwd=ROOT, capture_output=True)
+    return out.returncode == 0
+
+
+def check_deployed(instance_id: str, head: str, ssm: Callable = ssm_run, same: Callable = same_app) -> dict:
+    """The running api / ui images are the current app: tag = HEAD, or no change to src / models / docker since."""
     tags = image_tags(ssm(instance_id, "docker ps --format '{{.Image}}'"))
-    passed = bool(tags) and all(t == head for t in tags.values()) and set(tags) == {"api", "ui"}
+    passed = set(tags) == {"api", "ui"} and len(set(tags.values())) == 1 and same(tags["api"], head)
     return {"case": "deploy", "passed": passed, "head": head, "running": tags}
 
 
