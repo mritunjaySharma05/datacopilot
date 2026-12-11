@@ -1,3 +1,5 @@
+<a id="readme-top"></a>
+
 <div align="center">
 
 # DataCopilot
@@ -12,13 +14,29 @@ The LLM only writes SQL. The database computes every number.
 ![Tests](https://img.shields.io/badge/Tests-702_passing-2b4c7e?style=for-the-badge&logo=pytest&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-2b4c7e?style=for-the-badge)
 
-[How it works](#how-it-works) · [Results](#results) · [Features](#features) · [Quick start](#quick-start) · [Documentation](#documentation)
+[Report](docs/reports/DataCopilot_Draft_Final_Report.pdf) · [User guide](docs/deployment/USER_GUIDE.md) · [Slides](docs/presentation/DataCopilot_Module7_Slides.pdf)
 
 <sub>Capstone project, Saras AI Institute · Mritunjay Sharma · Supervisor: Akshay Taneja</sub>
 
 </div>
 
 ---
+
+<details>
+<summary><b>Table of contents</b></summary>
+
+1. [Why DataCopilot?](#why-datacopilot)
+2. [How it works](#how-it-works)
+3. [Results](#results)
+4. [Features](#features)
+5. [Built with](#built-with)
+6. [Quick start](#quick-start)
+7. [Roadmap](#roadmap)
+8. [Documentation](#documentation)
+9. [Contact](#contact)
+10. [Acknowledgments](#acknowledgments)
+
+</details>
 
 ## Why DataCopilot?
 
@@ -33,6 +51,8 @@ Chatbots answer data questions, but they can invent numbers that look right, and
 
 > [!NOTE]
 > Works on four real datasets: Brazilian e-commerce (olist), IPL cricket, Formula 1, and Indian crop production. Questions can be in English or Hinglish, for example *"Kerala mein kitne districts hain?"*
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## How it works
 
@@ -59,6 +79,8 @@ flowchart LR
 | **Database** | DuckDB (SQLite for olist): read-only, 60 s timeout, 1,000-row cap; DuckDB external access off |
 | **Answer** | A number, chart or table, with the SQL, matched names and CSV export |
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Results
 
 | Measure | Result |
@@ -75,6 +97,8 @@ flowchart LR
 > [!TIP]
 > Non-significant results are reported too: BIRD 52.3% vs 51.0% (p = 0.125), and a retrained gate that was tested and not deployed. The test set was never used for tuning; the held-out set was used once for one modelling decision, so its number is treated as optimistic.
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Features
 
 | Feature | Status |
@@ -90,7 +114,25 @@ flowchart LR
 | Refusal reasons and dataset suggestions | Planned |
 | File upload, PostgreSQL | Out of scope |
 
-## Tech stack
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Built with
+
+[![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?style=for-the-badge&logo=duckdb&logoColor=black)](https://duckdb.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-1F6FB2?style=for-the-badge)](https://xgboost.ai/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036?style=for-the-badge)](https://groq.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Plotly](https://img.shields.io/badge/Plotly-3F4F75?style=for-the-badge&logo=plotly&logoColor=white)](https://plotly.com/python/)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/)
+[![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
+
+<details>
+<summary><b>Full stack by area</b></summary>
 
 | Area | Tools |
 |---|---|
@@ -99,6 +141,10 @@ flowchart LR
 | App | FastAPI · Streamlit · Plotly |
 | Testing | Pytest · gitleaks · trivy · pip-audit |
 | Cloud | Docker Compose · Caddy · AWS EC2, S3, SSM, ECR, CloudWatch, CloudFormation |
+
+</details>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Quick start
 
@@ -142,6 +188,27 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 > [!IMPORTANT]
 > Keys and passwords live only in `.env`, which is never committed.
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Roadmap
+
+- [x] Research, requirements and solution design (Module 2)
+- [x] Data collection and cleaning for 4 datasets (Module 3)
+- [x] Answerability gate and SQL validator (Module 4)
+- [x] Docker and AWS deployment with HTTPS and login (Module 5)
+- [x] End-to-end integration: charts, name lookup, domain notes (Module 6)
+- [x] Testing, security fixes, UAT with 4 users (Module 7)
+- [ ] Module 8: final report, presentation and live demo
+    - [ ] Refusal messages that explain why and suggest the right dataset
+    - [ ] Show ties in "most" and "top" answers
+    - [ ] English category names for olist
+    - [ ] Rounded values in CSV export
+    - [ ] Rebuild on a patched base image before the demo
+
+See [milestones](docs/planning/milestones.md) for details.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Documentation
 
 | Module | Report | Details |
@@ -173,6 +240,32 @@ datacopilot/
 ```
 
 </details>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Contact
+
+**Mritunjay Sharma**
+
+[![GitHub](https://img.shields.io/badge/GitHub-mritunjaySharma05-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/mritunjaySharma05)
+[![Portfolio](https://img.shields.io/badge/Portfolio-mritunjaysharma.pages.dev-2b4c7e?style=for-the-badge)](https://mritunjaysharma.pages.dev)
+[![ORCID](https://img.shields.io/badge/ORCID-0009--0007--0904--7090-A6CE39?style=for-the-badge&logo=orcid&logoColor=white)](https://orcid.org/0009-0007-0904-7090)
+
+Project link: [github.com/mritunjaySharma05/datacopilot](https://github.com/mritunjaySharma05/datacopilot)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Acknowledgments
+
+- Akshay Taneja, capstone supervisor, Saras AI Institute
+- [Olist Brazilian E-Commerce dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+- [Cricsheet](https://cricsheet.org/) IPL ball-by-ball data
+- [data.gov.in](https://data.gov.in/resource/district-wise-season-wise-crop-production-statistics-1997) crop production statistics (Ministry of Agriculture and Farmers Welfare), via the [Kaggle mirror](https://www.kaggle.com/datasets/abhinand05/crop-production-in-india)
+- [Jolpica F1 API](https://github.com/jolpica/jolpica-f1)
+- [BIRD text-to-SQL benchmark](https://bird-bench.github.io/)
+- [Best-README-Template](https://github.com/othneildrew/Best-README-Template)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---
 
