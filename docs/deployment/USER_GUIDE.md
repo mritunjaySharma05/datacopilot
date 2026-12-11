@@ -4,6 +4,9 @@ DataCopilot answers questions about four public datasets in **English or Hinglis
 writes a SQL query, the query is checked, and the database computes the answer; you see the
 result table and the exact SQL that produced it.
 
+Before you start, check the system requirements (section 8). If something goes wrong, see
+Troubleshooting (section 9) and the FAQ (section 10).
+
 ## 1. Sign in
 
 1. Open the address you were given (for the project demo: `https://datacopilot.duckdns.org`).
@@ -118,3 +121,90 @@ Other red messages:
 Your question and the generated SQL are logged on the server for 14 days to monitor the service.
 To write the SQL, the question, the dataset's table and column names and a few sample values are
 sent to the AI provider (Groq). Do not type personal or confidential information into questions.
+
+## 8. System requirements
+
+| | Requirement |
+|---|---|
+| Device | A laptop or desktop works best (screen 1280 px wide or more). Phones and tablets work, but wide tables need sideways scrolling |
+| Browser | A current Chrome, Edge, Firefox or Safari, with JavaScript on. Nothing to install |
+| Network | Internet access to the site over HTTPS (port 443). Some company networks block new domains; try another network if the page never loads |
+| Account | The username and password from the project owner |
+| CSV files (optional) | Excel, LibreOffice Calc, Google Sheets or any text editor. The file is UTF-8, so accented and Hinglish names display correctly |
+| Language | Questions in English or Hinglish (Hindi written in Latin letters). Devanagari script was not tested |
+
+To run your own copy (Docker locally, or the AWS set-up), see `DEPLOYMENT_GUIDE.md`, section 1.
+
+## 9. Troubleshooting
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| The page does not load at all ("site can't be reached", timeout) | The demo server is stopped to save cost | Ask the project owner to start it; it is ready 2-3 minutes later |
+| The login box keeps coming back | Wrong username or password (both are case-sensitive) | Type them again carefully; close all private windows and open a new one to clear a saved wrong password |
+| Red **"Cannot reach the API ..."** | The server is starting or restarting | Wait a minute and reload the page |
+| Blue **"does not look answerable ..."** for a sensible question | The answerability gate refused it. This happened to about 1 in 8 answerable test questions, and more often to questions about champions, titles or finals, or names written without accents | Rephrase with words that appear in the data (examples below) |
+| Yellow **"No answer: ..."** | The generated SQL failed the safety check, or failed twice | Rephrase more precisely: name the measure ("total production", "number of matches") and the filter ("in 2019", "for Kerala") |
+| Yellow **"No answer: ... Query timed out after 60s"** | The question needed too much computation (for example every ball of every season, combined with another large table) | Narrow it: one season, one team, or a top-10 |
+| The answer has **0 rows** | A name or value is spelled differently in the data | Check "Names matched in the data" and the SQL; use the stored spelling (IPL players like "V Kohli", "Sergio Pérez" with the accent) |
+| A number looks wrong | The question was understood differently | Read the SQL: check what was counted, filtered and grouped, then ask again more precisely |
+| Red **"HTTP 429 ... Try again in N s"** | The free AI service's per-minute limit | Wait N seconds and click **Ask** again (section 6) |
+| Red **"HTTP 503 ..."** | The AI service is unavailable | Try again in a few minutes; the owner gets an alert |
+| "First 1,000 rows shown" | The result had more than 1,000 rows | Ask a narrower question; the CSV holds the same 1,000 rows |
+| No chart, only a table | The result's shape does not fit a chart (for example several text columns) | Expected; the table and CSV have the full answer |
+| The first answer after the server starts is a few seconds slower | The dataset is loaded on its first use | Expected; later questions are faster |
+
+**Rephrasings that pass the gate** (checked against the deployed gate):
+
+| Refused | Answered |
+|---|---|
+| How many matches were played in each season? | How many matches were there in each season? |
+| IPL 2019 ka final kisne jeeta? | Which team won the IPL final in 2019? |
+| List the IPL champion of every season. | Which team was the winner of the final in each season? |
+| Where was the IPL 2024 final played? | Which venue hosted the final match in 2024? |
+| How many Grand Prix races has Perez won? | How many Grand Prix races has Sergio Pérez won? |
+| kohli ke sixes (borderline, P about 0.5) | How many deliveries by V Kohli had runs_off_bat = 6? |
+
+When you report a problem, include the **request id** from the grey line under the answer.
+
+## 10. FAQ
+
+**Can DataCopilot change or delete data?**
+No. Only read-only `SELECT` queries run. The checker rejects anything else, the SQLite database is
+opened read-only, and the query engine for the CSV datasets has file access switched off. Requests like "Delete all rows for Kerala" are refused before any SQL is written.
+
+**Where do the numbers come from? Can the AI make them up?**
+Every number comes from running the SQL shown under the answer on the dataset. The AI writes only
+the SQL; the summary sentence is built from the result table by code, not by the AI.
+
+**How accurate is it?**
+On the project's 180 test questions, 87% of the gate's answer-or-refuse decisions were right. For
+answerable test questions, the SQL gave exactly the expected rows and values 56% of the time, and the
+expected answer columns 73% of the time (Module 6, `docs/results/module6_test_postfreeze.md`).
+**Check the SQL** whenever the answer matters.
+
+**Can I upload my own file or connect my own database?**
+No. The demo site has the four datasets only, and uploads are not part of the current version.
+
+**Does it remember my previous question?**
+No. Each question is answered on its own, so write the full question each time.
+
+**Why was my question refused when a similar one worked?**
+The gate decides from the words of the question (matches with column names and stored values, years,
+question type), so small wording changes can move it across the threshold. Section 9 has examples;
+the `P(answerable)` in the grey line shows how close it was (0.5 is the threshold).
+
+**Which years does each dataset cover?**
+crop 1997-2015, ipl 2008-2026, f1 2014-2026, olist 2016-2018 (section 2). A question outside these
+years is refused.
+
+**Is my question stored or shared?**
+The question and the SQL are logged on the server for 14 days. The question, table and column names
+and a few sample values are sent to Groq to write the SQL (section 7). Do not type personal or
+confidential information.
+
+**Why is it sometimes slow or rate-limited?**
+The AI runs on a free plan with a per-minute token limit. A typical answer takes 1-3 seconds. When
+many people ask at once you may need to wait a few seconds (section 6).
+
+**Who do I contact about a problem?**
+The project owner. Include the request id from the grey line and the question you asked.
