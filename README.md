@@ -2,11 +2,7 @@
 
 <div align="center">
 
-# DataCopilot
-
-**Ask questions about data in English or Hinglish. Get answers you can check.**
-
-The LLM only writes SQL. The database computes every number.
+<img src="docs/assets/datacopilot_banner.png" alt="DataCopilot: ask your data in English or Hinglish and get answers you can check" width="100%">
 
 ![Python](https://img.shields.io/badge/Python-3.13-2b4c7e?style=for-the-badge&logo=python&logoColor=white)
 ![DuckDB](https://img.shields.io/badge/DuckDB-SQL-2b4c7e?style=for-the-badge&logo=duckdb&logoColor=white)
