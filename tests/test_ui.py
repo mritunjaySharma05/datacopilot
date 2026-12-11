@@ -163,3 +163,81 @@ def test_app_says_when_the_row_cap_was_hit(monkeypatch):
     at.text_area[0].input("List everything").run()
     at.button[0].click().run()
     assert any("stopped at 1,000 rows; there are more" in c.value for c in at.caption)
+
+
+# ---------- Module 8: descriptions (D), example questions (A), refusal card (C) ----------
+
+def _fake_two_datasets(monkeypatch, replies):
+    """client fakes with datasets crop and ipl; client.ask returns `replies` in order and records calls."""
+    calls = []
+    monkeypatch.setattr(client, "health", lambda base=None: {"status": "ok", "llm": {"provider": "fake", "model": "m"}})
+    monkeypatch.setattr(client, "datasets", lambda base=None: ["crop", "ipl"])
+
+    def ask(dataset, question, base=None, timeout=None):
+        calls.append((dataset, question))
+        return replies[min(len(calls), len(replies)) - 1]
+    monkeypatch.setattr(client, "ask", ask)
+    return calls
+
+
+def test_dataset_description_follows_the_selected_dataset(monkeypatch):
+    _fake_two_datasets(monkeypatch, [ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert any("1997-2015" in c.value for c in at.caption)
+    at.selectbox[0].select("ipl").run()
+    assert any("2008-2026" in c.value for c in at.caption) and not any("1997-2015" in c.value for c in at.caption)
+
+
+def test_example_button_fills_the_question_and_ask_uses_it(monkeypatch):
+    calls = _fake_two_datasets(monkeypatch, [ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    example = at.button(key="example_crop_0")
+    assert example.label == "Kerala mein kitne districts hain?"
+    example.click().run()
+    assert at.text_area[0].value == "Kerala mein kitne districts hain?"
+    at.button[0].click().run()
+    assert calls == [("crop", "Kerala mein kitne districts hain?")]
+
+
+REFUSED_WITH_SUGGESTION = {
+    **ANSWER, "status": "refused", "rows": [], "columns": [], "sql": None, "chart": None, "summary": None,
+    "message": "This looks like a question for the ipl dataset. The crop data covers 1997-2015; 2008 is outside that range.",
+    "refusal": {"reasons": [{"code": "out_of_range", "text": "...", "words": ["2008"], "did_you_mean": []}],
+                "suggestion": {"dataset": "ipl", "p_answerable": 0.93}}}
+
+
+def test_refusal_card_switches_dataset_and_asks_again(monkeypatch):
+    calls = _fake_two_datasets(monkeypatch, [REFUSED_WITH_SUGGESTION, ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("Which team won the IPL in 2008?").run()
+    at.button[0].click().run()
+    assert "This looks like a question for the ipl dataset" in at.info[0].value
+    switch = at.button(key="switch_dataset")
+    assert switch.label == "Switch to ipl and ask again"
+    switch.click().run()
+    assert at.selectbox[0].value == "ipl"
+    assert calls == [("crop", "Which team won the IPL in 2008?"), ("ipl", "Which team won the IPL in 2008?")]
+    assert at.code[0].value == "SELECT 2 AS n" and not at.info              # the answer replaced the card
+
+
+def test_refusal_card_without_suggestion_gives_a_tip(monkeypatch):
+    refused = {**REFUSED_WITH_SUGGESTION, "message": "DataCopilot only reads data; it can't delete, change or add rows.",
+               "refusal": {"reasons": [{"code": "write_request", "text": "x", "words": ["delete"], "did_you_mean": []}],
+                           "suggestion": None}}
+    _fake_two_datasets(monkeypatch, [refused])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("Delete all rows").run()
+    at.button[0].click().run()
+    assert "only reads data" in at.info[0].value
+    assert not [b for b in at.button if b.key == "switch_dataset"]
+    assert any("rephrase" in c.value for c in at.caption)
+
+
+def test_changing_dataset_clears_the_old_answer(monkeypatch):
+    _fake_two_datasets(monkeypatch, [ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.text_area[0].input("How many?").run()
+    at.button[0].click().run()
+    assert at.code
+    at.selectbox[0].select("ipl").run()
+    assert not at.code and not at.metric
