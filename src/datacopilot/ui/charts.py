@@ -8,7 +8,9 @@ import plotly.graph_objects as go
 
 from datacopilot.numfmt import column_formatter
 
-SERIES = "#2a78d6"   # categorical slot 1 (validated palette), readable on light and dark surfaces
+# One series, one colour: a deeper shade of the theme orange (#F4A259) so bars keep >= 3:1 contrast on the
+# dark theme's background (4.9:1) and card (4.1:1), and on white (3.3:1) if a viewer switches to light mode.
+SERIES = "#D9741F"
 GRID = "rgba(128, 128, 128, 0.18)"
 HEIGHT = 380
 

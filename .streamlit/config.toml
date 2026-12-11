@@ -1,0 +1,8 @@
+# DataCopilot UI theme (Module 8): dark navy and orange, matching the README banner.
+# Streamlit reads this from the working directory (the repo root locally, /app in the UI image).
+[theme]
+base = "dark"
+primaryColor = "#F4A259"
+backgroundColor = "#14213D"
+secondaryBackgroundColor = "#1E2F55"
+textColor = "#F7F6F2"

@@ -52,6 +52,8 @@ RUN pip install -r /tmp/requirements.txt
 COPY --chown=app:app src/datacopilot/__init__.py /app/src/datacopilot/__init__.py
 COPY --chown=app:app src/datacopilot/numfmt.py /app/src/datacopilot/numfmt.py
 COPY --chown=app:app src/datacopilot/ui/ /app/src/datacopilot/ui/
+# Theme (Module 8): Streamlit reads .streamlit/config.toml from its working directory (/app).
+COPY --chown=app:app .streamlit/config.toml /app/.streamlit/config.toml
 ENV API_URL=http://api:8000
 USER app
 EXPOSE 8501

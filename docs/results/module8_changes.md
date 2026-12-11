@@ -163,3 +163,41 @@ Accepted for the demo, as decided in Module 7.
   - e2e passes 8 / 8.
 - **Known:** the longest example ("What was the total wheat production in each year from 2005 to
   2014?") is cut off with "..." on a 390 px button, but clicking it fills in the full question.
+
+## UI visual polish (owner request, 2026-12-11)
+
+**What changed** (UI files, `.streamlit/config.toml`, and one `COPY` line so the UI image gets the theme)
+- **Theme:** `.streamlit/config.toml` sets a dark navy theme: primary `#F4A259`, background `#14213D`,
+  cards `#1E2F55`, text `#F7F6F2`, matching the README banner. The UI image copies it to
+  `/app/.streamlit/`.
+- **Header:** the logo (cropped from the README banner, `src/datacopilot/ui/assets/logo.png`), the name
+  "DataCopilot" and the tagline. The logo is also the page icon.
+- **Sidebar:** a short About section: English or Hinglish, LLM writes SQL and the database computes,
+  write requests are never run, SQL and CSV with every answer, and the 4 datasets. The model and the API
+  URL moved into a collapsed "Technical details".
+- **Dataset picker:** a segmented control with the 4 datasets instead of the dropdown. Clicking the
+  selected one again keeps it selected.
+- **Answer card (option B):** a bordered card with the headline (number or summary), then
+  **Chart / Table / SQL** tabs. Chart is shown only when there is a chart. The CSV buttons sit under
+  the table. The gate score, timings and request id are in a collapsed **Details** section. Refusal and
+  failure cards also have Details.
+- **Chart colour:** `#D9741F`, a deeper shade of the theme orange. Its contrast is 4.9:1 on the
+  background, 4.1:1 on the card and 3.3:1 on white (if a viewer switches to light mode). The previous
+  blue was 2.99:1 on the new card colour, and `#F4A259` itself would be 2.1:1 on white. Plotly's toolbar
+  is hidden: it covered the first bar on phones, and the Table tab has the CSV download.
+
+**Phone-width check, repeated at 390 x 844 and 360 x 740 (no horizontal overflow on any screen)**
+- **What ran:** the local UI against a scratch API that runs the real service: gate, refusal reasons,
+  DuckDB / SQLite and explainer. Only the SQL-writing step was replaced by fixed SQL for the screenshot
+  questions, because Groq was busy with the I-11 / I-12 evaluation. The numbers shown come from the real
+  data.
+- **Flow:**
+  1. start;
+  2. crop, then the example "Which 5 states had the highest total rice production?" (bar chart,
+     5 states, West Bengal first);
+  3. the Table tab with the CSV buttons, and Details opened;
+  4. olist with an IPL question: a refusal card with "This looks like a question for the ipl dataset"
+     and the Switch button (visible).
+- **Screenshots:** `data/results/module8_local/ui_screens/` (gitignored).
+- **Tests:** UI tests were updated for the new selectors (segmented control, tabs, Details), plus one
+  new test for the picker and the sidebar.

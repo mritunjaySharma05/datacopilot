@@ -89,7 +89,7 @@ def fake_api(monkeypatch):
 def test_app_renders_and_answers(fake_api):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
-    assert at.selectbox[0].options == ["crop", "ipl"]
+    assert list(at.segmented_control[0].options) == ["crop", "ipl"] and at.segmented_control[0].value == "crop"
     at.text_area[0].input("How many states?").run()
     at.button[0].click().run()
     assert fake_api == [("crop", "How many states?")]
@@ -112,8 +112,9 @@ def test_app_shows_metric_tile_and_summary(fake_api):
     at.button[0].click().run()
     assert at.metric[0].label == "n" and at.metric[0].value == "2"
     assert not any("n: 2." in m.value for m in at.markdown)       # no repeated summary line
-    tables = [e for e in at.expander if e.label == "Show table"]
-    assert len(tables) == 1 and len(tables[0].dataframe) == 1      # the 1-row table is in the expander
+    assert [t.label for t in at.tabs] == ["Table", "SQL"]          # no chart for one value
+    assert len(at.tabs[0].dataframe) == 1 and at.tabs[1].code[0].value == "SELECT 2 AS n"
+    assert any("P(answerable) = 0.90" in c.value for e in at.expander if e.label == "Details" for c in e.caption)
     assert not at.get("plotly_chart")
 
 
@@ -126,7 +127,9 @@ def test_app_draws_bar_chart_summary_and_name_hints(monkeypatch):
     at.button[0].click().run()
     assert not at.exception
     assert len(at.get("plotly_chart")) == 1                        # table shown directly, not collapsed
-    assert [e.label for e in at.expander] == ["Try an example"]
+    assert [t.label for t in at.tabs] == ["Chart", "Table", "SQL"]
+    assert len(at.tabs[0].get("plotly_chart")) == 1 and len(at.tabs[1].dataframe) == 1
+    assert sorted(e.label for e in at.expander) == ["Details", "Technical details", "Try an example"]
     assert any("Punjab has the highest total (900)" in m.value for m in at.markdown)
     assert any("Names matched in the data: kerala → Kerala (used); also in data: Kerala State" in c.value
                for c in at.caption)
@@ -185,7 +188,7 @@ def test_dataset_description_follows_the_selected_dataset(monkeypatch):
     _fake_two_datasets(monkeypatch, [ANSWER])
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert any("1997-2015" in c.value for c in at.caption)
-    at.selectbox[0].select("ipl").run()
+    at.segmented_control[0].set_value("ipl").run()
     assert any("2008-2026" in c.value for c in at.caption) and not any("1997-2015" in c.value for c in at.caption)
 
 
@@ -217,7 +220,7 @@ def test_refusal_card_switches_dataset_and_asks_again(monkeypatch):
     switch = at.button(key="switch_dataset")
     assert switch.label == "Switch to ipl and ask again"
     switch.click().run()
-    assert at.selectbox[0].value == "ipl"
+    assert at.segmented_control[0].value == "ipl"
     assert calls == [("crop", "Which team won the IPL in 2008?"), ("ipl", "Which team won the IPL in 2008?")]
     assert at.code[0].value == "SELECT 2 AS n" and not at.info              # the answer replaced the card
 
@@ -241,5 +244,15 @@ def test_changing_dataset_clears_the_old_answer(monkeypatch):
     at.text_area[0].input("How many?").run()
     at.button[0].click().run()
     assert at.code
-    at.selectbox[0].select("ipl").run()
+    at.segmented_control[0].set_value("ipl").run()
     assert not at.code and not at.metric
+
+
+def test_dataset_picker_keeps_a_selection_and_sidebar_has_about(monkeypatch):
+    _fake_two_datasets(monkeypatch, [ANSWER])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.segmented_control[0].set_value(None).run()                 # clicking the selected one again
+    assert at.segmented_control[0].value == "crop"
+    assert any("LLM writes SQL" in m.value for m in at.sidebar.markdown)
+    tech = [e for e in at.sidebar.expander if e.label == "Technical details"]
+    assert tech and any("fake / m" in c.value for c in tech[0].caption)
