@@ -1,146 +1,181 @@
+<div align="center">
+
 # DataCopilot
 
-**Ask questions about data in English or Hinglish and get answers you can check. The LLM only writes SQL; the database computes every number.**
+**Ask questions about data in English or Hinglish. Get answers you can check.**
 
-> Capstone project, Saras AI Institute · Author: Mritunjay Sharma · Supervisor: Akshay Taneja
+The LLM only writes SQL. The database computes every number.
 
-![DataCopilot answering a Hinglish question](docs/assets/screenshot_answer.png)
+![Python](https://img.shields.io/badge/Python-3.13-2b4c7e?style=for-the-badge&logo=python&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-SQL-2b4c7e?style=for-the-badge&logo=duckdb&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-Deployed-2b4c7e?style=for-the-badge&logo=amazonwebservices&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-702_passing-2b4c7e?style=for-the-badge&logo=pytest&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-2b4c7e?style=for-the-badge)
 
-*"Punjab mein wheat kitna hua?" The answer comes with the SQL that produced it, the names matched in the data, the gate score and timings.*
+[How it works](#how-it-works) · [Results](#results) · [Features](#features) · [Quick start](#quick-start) · [Documentation](#documentation)
+
+<sub>Capstone project, Saras AI Institute · Mritunjay Sharma · Supervisor: Akshay Taneja</sub>
+
+</div>
 
 ---
 
 ## Why DataCopilot?
 
-Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when. DataCopilot is built so that every answer can be traced and checked:
+Chatbots answer data questions, but they can invent numbers that look right, and you can't tell when. DataCopilot gives each job to the part that can be trusted with it:
 
-- **The LLM never calculates.** It only writes SQL, and the database (DuckDB, or SQLite for olist) computes the answer.
-- **An ML gate refuses unanswerable questions** (outside knowledge, opinions, write requests) before the LLM is called.
-- **A validator allows only one read-only SELECT**, and the database itself is locked down.
-- **Every answer shows its SQL**, the names it matched and a CSV download.
+| | |
+|---|---|
+| **No invented numbers** | The LLM only writes SQL; the database (DuckDB, or SQLite for olist) computes the answer |
+| **Knows when to say no** | An ML gate refuses questions the data can't answer, before the LLM is called |
+| **Safe by design** | Only one read-only SELECT is allowed, and the database is locked down |
+| **Checkable** | Every answer shows its SQL, the names it matched and a CSV download |
+
+> [!NOTE]
+> Works on four real datasets: Brazilian e-commerce (olist), IPL cricket, Formula 1, and Indian crop production. Questions can be in English or Hinglish, for example *"Kerala mein kitne districts hain?"*
 
 ## How it works
 
-![Architecture](docs/architecture/architecture.png)
+```mermaid
+flowchart LR
+    Q[Question] --> G{Gate}
+    G -->|answerable| C[Context]
+    G -->|refused| R[Refusal]
+    C --> L[LLM writes SQL]
+    L --> V[Validator]
+    V --> D[(Database)]
+    D --> A[Answer + SQL]
+    style G fill:#2b4c7e,color:#fff
+    style D fill:#a8480c,color:#fff
+    style R fill:#6b7280,color:#fff
+```
 
 | Step | What happens |
 |---|---|
-| 1. Question | The user picks a dataset and asks in English or Hinglish |
-| 2. Gate | An XGBoost classifier scores P(answerable); below 0.5 the question is refused in about 0.01 s, with no LLM call |
-| 3. Context | Schema, domain notes and name lookup that ignores case and accents ("perez" → "Sergio Pérez") |
-| 4. LLM | Groq gpt-oss-120b writes SQL, with one retry on error |
-| 5. Validator | sqlglot checks schema and read-only safety; file and system functions are blocked |
-| 6. Database | DuckDB (or SQLite for olist) runs the query: read-only, 60 s timeout, 1,000-row cap; DuckDB external access off |
-| 7. Answer | A big number, chart or table, plus the SQL, matched names and a CSV download |
+| **Gate** | XGBoost scores P(answerable); below 0.5 the question is refused in about 0.01 s, with no LLM call |
+| **Context** | Schema, domain notes and name lookup that ignores case and accents |
+| **LLM** | Groq gpt-oss-120b writes SQL, with one retry on error |
+| **Validator** | sqlglot checks schema and read-only safety; file and system functions are blocked |
+| **Database** | DuckDB (SQLite for olist): read-only, 60 s timeout, 1,000-row cap; DuckDB external access off |
+| **Answer** | A number, chart or table, with the SQL, matched names and CSV export |
 
-## Key results
+## Results
 
-| What | Result |
+| Measure | Result |
 |---|---|
-| End-to-end correct answers (180-question test set) | **28.9% → 57.8%** with gate + validator (McNemar p < 0.0001) |
+| End-to-end correct answers (180-question test set) | **28.9% → 57.8%** (McNemar p < 0.0001) |
 | Invented answers to unanswerable questions | **68 → 10** of 90 |
-| Answerability gate accuracy | **87.2%** test, **86.7%** human held-out |
-| LLM choice | Groq gpt-oss-120b **51.1%** vs local Ollama 33.3% strict (p = 0.0004) |
+| Answerability gate accuracy | **87.2%** test · **86.7%** held-out |
+| LLM: Groq gpt-oss-120b vs local Ollama | **51.1%** vs 33.3% strict (p = 0.0004) |
 | Domain notes + name lookup | Relaxed accuracy **61.1% → 73.3%** (p = 0.013) |
-| BIRD benchmark (300-question dev sample) | 52.3% vs 51.0% baseline (not significant, p = 0.125) |
-| Latency, live AWS site | Server p95 **1.95 s**, browser p95 3.31 s |
-| Testing | 60 test cases: **59 pass**, 1 known false refusal; **702** automated tests |
-| Security | 2 defects found and fixed; injection, secret and dependency scans pass |
-| User acceptance | 4 external users, **26 of 29 tasks (90%)**, mean SUS **76.9** |
+| Live latency on AWS | Server p95 **1.95 s** |
+| Testing | **59 of 60** test cases pass · **702** automated tests |
+| User acceptance (4 external users) | **90%** of tasks · SUS **76.9** |
 
-Non-significant results are reported as such. The test set was never used for tuning. The held-out set was used once for one modelling decision (dropping `n_words`), so its numbers are treated as optimistic.
+> [!TIP]
+> Non-significant results are reported too: BIRD 52.3% vs 51.0% (p = 0.125), and a retrained gate that was tested and not deployed. The test set was never used for tuning; the held-out set was used once for one modelling decision, so its number is treated as optimistic.
 
 ## Features
 
 | Feature | Status |
 |---|---|
-| Four datasets: olist (e-commerce), ipl (cricket), f1 (Formula 1), crop (Indian crop production) | Done |
-| English and Hinglish questions | Done |
+| English and Hinglish questions on 4 datasets | Done |
 | Answerability gate (XGBoost) | Done |
 | Read-only SQL validator + DuckDB lock-down | Done |
-| Name lookup for lowercase and unaccented names | Done |
-| Automatic chart choice (number, bar, line, scatter, table) | Done |
+| Name lookup (case- and accent-insensitive) | Done |
+| Automatic charts: number, bar, line, scatter, table | Done |
 | CSV export | Done |
 | FastAPI service + Streamlit UI | Done |
 | AWS deployment with HTTPS, login and logging | Done |
-| Refusal reasons and dataset suggestions | Planned (Module 8) |
-| File upload, PostgreSQL connection | Out of scope (scope lock, Module 2) |
+| Refusal reasons and dataset suggestions | Planned |
+| File upload, PostgreSQL | Out of scope |
 
 ## Tech stack
 
 | Area | Tools |
 |---|---|
-| Data | Python, Pandas, DuckDB, SQLite |
-| ML / LLM | XGBoost, scikit-learn, Groq gpt-oss-120b (Ollama as a local alternative), sqlglot |
-| App | FastAPI, Streamlit, Plotly |
-| Testing | Pytest, gitleaks, trivy, pip-audit |
-| Deployment | Docker Compose, Caddy (HTTPS + login), AWS EC2, S3, SSM Parameter Store, ECR, CloudWatch, CloudFormation |
+| Data | Python · Pandas · DuckDB · SQLite |
+| ML and LLM | XGBoost · scikit-learn · Groq gpt-oss-120b · Ollama (alternative) · sqlglot |
+| App | FastAPI · Streamlit · Plotly |
+| Testing | Pytest · gitleaks · trivy · pip-audit |
+| Cloud | Docker Compose · Caddy · AWS EC2, S3, SSM, ECR, CloudWatch, CloudFormation |
 
 ## Quick start
-
-**Requirements:** Python 3.13, Docker, and a Groq API key (free plan) or Ollama.
 
 ```bash
 git clone https://github.com/mritunjaySharma05/datacopilot.git
 cd datacopilot
+cp .env.example .env               # set LLM_PROVIDER, GROQ_API_KEY, GROQ_MODEL
+docker compose up --build          # UI at http://localhost:8501
+```
+
+<details>
+<summary><b>Build the data first</b> (raw data is not committed)</summary>
+
+```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # then set LLM_PROVIDER, GROQ_API_KEY, GROQ_MODEL
-```
-
-**Build the data** (raw data is not committed):
-
-```bash
 python scripts/download_datasets.py
 python scripts/prepare_data.py
 python scripts/build_questions.py --check
 ```
 
-**Run the app:**
+</details>
+
+<details>
+<summary><b>Run the tests</b></summary>
 
 ```bash
-docker compose up --build          # API on :8000, UI at http://localhost:8501
-docker compose down
+pytest                             # 702 tests, offline
 ```
 
-**Run the tests:**
+</details>
 
-```bash
-pytest
-```
+<details>
+<summary><b>Deploy to AWS</b></summary>
 
-Keys and passwords live only in `.env` (never committed). Full setup, AWS commands and troubleshooting: [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md). How to use the app: [user guide](docs/deployment/USER_GUIDE.md).
+See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation stack, `infra/deploy.sh`, `infra/start.sh`, `infra/stop.sh`.
+
+</details>
+
+> [!IMPORTANT]
+> Keys and passwords live only in `.env`, which is never committed.
 
 ## Documentation
 
-| Module | Topic | Report | Details |
-|---|---|---|---|
-| 2 | Research and solution design | [PDF](docs/reports/DataCopilot%20–%20Module%202%20Research%20and%20Solution%20Design.pdf) | [planning](docs/planning/) |
-| 3 | Data collection and preparation | [PDF](docs/reports/DataCopilot_Module3_Submission.pdf) | [data quality](docs/data_quality/) |
-| 4 | Answerability model and experiments | [PDF](docs/reports/DataCopilot_Module4_Submission.pdf) | [summary](docs/results/module4_summary.md) · [model card](docs/results/MODEL_CARD.md) · [notebook](notebooks/module4_model_development.ipynb) |
-| 5 | Cloud deployment | [PDF](docs/reports/DataCopilot_Module5_Submission.pdf) | [architecture](docs/deployment/ARCHITECTURE.md) · [Groq vs Ollama](docs/results/groq_vs_ollama.md) |
-| 6 | End-to-end integration | [PDF](docs/reports/DataCopilot_Module6_Submission.pdf) | [integration report](docs/results/integration.md) · [demo checklist](docs/demo/DEMO_CHECKLIST.md) |
-| 7 | Testing, optimization, UAT | [PDF](docs/reports/DataCopilot_Module7_Report.pdf) | [testing](docs/results/module7_testing.md) · [optimization](docs/results/module7_optimization.md) · [UAT](docs/testing/uat/UAT_RESULTS.md) · [test cases](docs/testing/test_cases.csv) · [slides](docs/presentation/DataCopilot_Module7_Slides.pdf) |
-| 8 | Final report, presentation, live demo | [Draft final report](docs/reports/DataCopilot_Draft_Final_Report.pdf) | In progress |
+| Module | Report | Details |
+|---|---|---|
+| 2 · Research and design | [PDF](docs/reports/DataCopilot%20–%20Module%202%20Research%20and%20Solution%20Design.pdf) | [planning](docs/planning/) |
+| 3 · Data preparation | [PDF](docs/reports/DataCopilot_Module3_Submission.pdf) | [data quality](docs/data_quality/) |
+| 4 · Model development | [PDF](docs/reports/DataCopilot_Module4_Submission.pdf) | [summary](docs/results/module4_summary.md) · [model card](docs/results/MODEL_CARD.md) |
+| 5 · Cloud deployment | [PDF](docs/reports/DataCopilot_Module5_Submission.pdf) | [architecture](docs/deployment/ARCHITECTURE.md) |
+| 6 · Integration | [PDF](docs/reports/DataCopilot_Module6_Submission.pdf) | [integration](docs/results/integration.md) · [demo](docs/demo/DEMO_CHECKLIST.md) |
+| 7 · Testing and UAT | [PDF](docs/reports/DataCopilot_Module7_Report.pdf) | [testing](docs/results/module7_testing.md) · [UAT](docs/testing/uat/UAT_RESULTS.md) · [slides](docs/presentation/DataCopilot_Module7_Slides.pdf) |
+| 8 · Final | [Draft report](docs/reports/DataCopilot_Draft_Final_Report.pdf) | In progress |
 
-Progress per module: [milestones](docs/planning/milestones.md).
+[User guide](docs/deployment/USER_GUIDE.md) · [Milestones](docs/planning/milestones.md)
 
-## Project structure
+<details>
+<summary><b>Project structure</b></summary>
 
 ```
 datacopilot/
-├── src/datacopilot/   # Application: api, pipeline (gate, validator, executor, explainer), ui
-├── tests/             # Pytest tests (702)
-├── scripts/           # Data download and preparation, evaluation, performance and cloud checks
-├── models/            # Trained answerability gate
-├── data/              # Question sets; raw and processed data are not committed
+├── src/datacopilot/   # api, pipeline (gate, validator, executor, explainer), ui
+├── tests/             # 702 pytest tests
+├── scripts/           # data preparation, evaluation, performance and cloud checks
+├── models/            # trained answerability gate
+├── data/              # question sets (raw and processed data not committed)
 ├── notebooks/         # EDA and model development
 ├── docker/            # Dockerfile and requirements
-├── infra/             # AWS CloudFormation stack and deploy / start / stop scripts
-└── docs/              # Reports, architecture, deployment, testing, results, presentation
+├── infra/             # AWS CloudFormation and deploy scripts
+└── docs/              # reports, architecture, testing, results, presentation
 ```
 
-## License
+</details>
 
-MIT
+---
+
+<div align="center">
+<sub>MIT License · Built as a capstone at Saras AI Institute</sub>
+</div>
