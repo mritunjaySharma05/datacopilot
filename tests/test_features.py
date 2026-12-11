@@ -228,3 +228,40 @@ def test_name_words_come_from_the_value_index():
     ctx = ft.DatasetContext(1997, 2015, CONTEXT.value_tokens, value_index=Index())
     assert f("Rice in Kerala?", ctx)["n_name_words"] == 1
     assert ctx == CONTEXT                                # the index does not change equality
+
+
+# --- analyse_question (Module 8: the words behind the features, for refusal reasons) ---
+
+def a(question, context=CONTEXT):
+    return ft.analyse_question(question, SCHEMA, context)
+
+
+def test_analyse_question_features_equal_extract_features():
+    for q in ("What was rice production in 2020?", "Drop the crop production table.",
+              "Kis state ke kisan sabse achhe hain?", "How much haldi was grown in Kerala?", ""):
+        assert a(q).features == f(q)
+
+
+def test_analyse_question_lists_unmatched_words_in_order():
+    out = a("What is the haldi and jeera production in Kerala?")
+    assert out.unmatched_words == ("haldi", "jeera")
+    assert "kerala" in out.content_words and "kerala" not in out.unmatched_words
+
+
+def test_analyse_question_lists_write_opinion_and_cues():
+    assert a("Delete all rows for Kerala").write_verbs == ("delete",)
+    assert a("Which crop is the best and nicest?").opinion_words == ("best", "nicest")
+    assert a("Who is the current agriculture minister?").external_cues == ("who is", "minister", "current")
+    assert a("Which state grew the most rice?").write_verbs == ()
+
+
+def test_analyse_question_years_and_range():
+    out = a("What was rice production in 2020?")
+    assert out.years == (2020,) and (out.year_min, out.year_max) == (1997, 2015)
+    no_range = ft.analyse_question("Rice in 2020?", SCHEMA, ft.DatasetContext(value_tokens=frozenset()))
+    assert no_range.year_min is None and no_range.features["year_out_of_range"] == 0
+
+
+def test_analyse_question_unmatched_entities():
+    assert a("How much wheat was produced in Delhi?").unmatched_entities == (("delhi",),)
+    assert a("How much wheat was produced in Punjab?").unmatched_entities == ()

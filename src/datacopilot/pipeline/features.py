@@ -297,6 +297,26 @@ def question_type(question: str) -> dict[str, int]:
 
 # ------------------------------------------------------------------ main entry point
 
+@dataclass(frozen=True)
+class QuestionAnalysis:
+    """What the gate sees in a question: the word lists behind the numeric features.
+
+    `features` holds the numbers the model scores (ALL_FEATURE_NAMES); the other fields keep the
+    words themselves so a refusal can say why (pipeline.refusal). Lists keep question order.
+    """
+
+    features: dict[str, float]
+    content_words: tuple[str, ...]
+    unmatched_words: tuple[str, ...]
+    write_verbs: tuple[str, ...]
+    opinion_words: tuple[str, ...]
+    external_cues: tuple[str, ...]
+    years: tuple[int, ...]
+    year_min: int | None
+    year_max: int | None
+    unmatched_entities: tuple[tuple[str, ...], ...]
+
+
 def extract_features(question: str, schema: dict[str, list[dict]],
                      context: DatasetContext | None = None,
                      options: FeatureOptions = DEFAULT_OPTIONS) -> dict[str, float]:
@@ -304,6 +324,13 @@ def extract_features(question: str, schema: dict[str, list[dict]],
 
     With the default `options` the FEATURE_NAMES values are exactly the Module 4 ones.
     """
+    return analyse_question(question, schema, context, options).features
+
+
+def analyse_question(question: str, schema: dict[str, list[dict]],
+                     context: DatasetContext | None = None,
+                     options: FeatureOptions = DEFAULT_OPTIONS) -> QuestionAnalysis:
+    """The features of `extract_features` plus the words behind them (see QuestionAnalysis)."""
     context = context or DatasetContext(value_tokens=frozenset(sample_tokens(schema)))
     names = schema_tokens(schema)
     names_list, values_list = sorted(names), sorted(context.value_tokens)
@@ -334,6 +361,10 @@ def extract_features(question: str, schema: dict[str, list[dict]],
     unmatched_ents = [e for e in ents if not all(_matches(t, known, values_list, cutoff) for t in e
                                                  if t not in DOMAIN_WORDS)]
 
+    write = [w for w in words if w in WRITE_VERBS]
+    opinion = [w for w in words if w in OPINION_WORDS]
+    cues = [c for c in EXTERNAL_CUES if re.search(rf"\b{re.escape(c)}\b", lower)]
+
     n_words = len(words)
     features = {
         "n_words": n_words,
@@ -342,12 +373,12 @@ def extract_features(question: str, schema: dict[str, list[dict]],
         "value_overlap": len(in_values) / len(content) if content else 0.0,
         "unmatched_content_words": len(unmatched),
         "unmatched_share": len(unmatched) / len(content) if content else 0.0,
-        "has_write_verb": int(any(w in WRITE_VERBS for w in words)),
+        "has_write_verb": int(bool(write)),
         "starts_with_write_verb": int(bool(words) and words[0] in WRITE_VERBS),
         "mentions_table_word": int(bool(re.search(r"\b(table|column|row|rows|record|records)\b", lower))
-                                   and any(w in WRITE_VERBS for w in words)),
-        "n_opinion_words": sum(w in OPINION_WORDS for w in words),
-        "n_external_cues": sum(bool(re.search(rf"\b{re.escape(c)}\b", lower)) for c in EXTERNAL_CUES),
+                                   and bool(write)),
+        "n_opinion_words": len(opinion),
+        "n_external_cues": len(cues),
         "n_years": len(years),
         "year_out_of_range": int(outside > 0),
         "years_outside_by": outside,
@@ -362,4 +393,10 @@ def extract_features(question: str, schema: dict[str, list[dict]],
         "n_name_words": len({w for m in context.value_index.lookup(question) for w in m.words})
         if context.value_index is not None else 0,
     }
-    return {name: float(features[name]) for name in ALL_FEATURE_NAMES}
+    return QuestionAnalysis(
+        features={name: float(features[name]) for name in ALL_FEATURE_NAMES},
+        content_words=tuple(content), unmatched_words=tuple(unmatched), write_verbs=tuple(write),
+        opinion_words=tuple(opinion), external_cues=tuple(cues), years=tuple(years),
+        year_min=context.year_min, year_max=context.year_max,
+        unmatched_entities=tuple(tuple(e) for e in unmatched_ents),
+    )
