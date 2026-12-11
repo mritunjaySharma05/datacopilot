@@ -1,0 +1,2 @@
+# Test fixture, not a real key: tests/test_request_log.py checks that log redaction removes Groq-style keys.
+09afdd03f81b2d2af7f1ed3bc81f043b046725f8:tests/test_request_log.py:generic-api-key:14
