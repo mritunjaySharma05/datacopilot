@@ -262,3 +262,44 @@ At 1280 px: one row of 4 cards and a 736 px column. Screenshots: `data/results/m
 - **Checked** at 1280, 390 and 360 px: the cards are in 1 row on desktop and 2 x 2 on phones, there is
   no horizontal overflow on the start, answer or refusal screens, and the Switch button is visible.
   Screenshots: `data/results/module8_local/ui_screens_v3/`.
+
+## I-11 and I-12: tie rule and English olist categories, shipped with a documented exception
+
+**What changed** (committed earlier, `d604161`)
+- **I-11:** a `TIE_RULE` in the SQL prompt. A "most / least / highest / lowest / top" question returns
+  every row tied for first (`= (SELECT MAX(...))` or `RANK() = 1`), not `LIMIT 1`; "top N" keeps
+  `LIMIT N`.
+- **I-12:** an olist domain note. Categories are joined to `product_category_name_translation`, and
+  the answer shows `COALESCE(english, portuguese)`.
+
+**Evaluation** (Groq, SQL step only; dev, demo, e2e and UAT questions only; full report in
+`docs/results/module8_eval.md`)
+- **Run:** "after-first" mode (Groq's free plan caps tokens at 200,000 per day). Every question ran
+  with the new prompt. The old prompt ran where the new one was wrong, plus on the 16 questions that
+  had already run both arms.
+- **New prompt:** 57 / 78 dev questions strict, 68 / 78 relaxed. **All 13 probes pass**: the UAT tie
+  question (MI and CSK both returned), both English-category questions (`bed_bath_table`, no
+  Portuguese names), every demo question and both e2e questions.
+- **Ship rule not met as run:** 2 dev questions were right with the old prompt and wrong with the
+  new one (gdev-002, gdev-048).
+
+**Run-to-run check of those two** (3 runs per prompt; `docs/results/module8_rerun.md`)
+
+| Question | Prompt | Strict | Relaxed | Answers |
+|---|---|---|---|---|
+| gdev-002 Bumrah economy rate (gold 7.34) | old | 0 / 3 | 1 / 3 | 7.53, 7.34, 7.26 (3 different queries) |
+| | new | 0 / 3 | 3 / 3 | 7.34 each time (not rounded to 2 decimals) |
+| gdev-048 season with most records (gold Kharif, 95,951) | old | 3 / 3 | 3 / 3 | Kharif, 95,951 |
+| | new | 3 / 3 | 3 / 3 | Kharif, 95,951 |
+
+**Decision (owner, 2026-12-12): ship both, with a documented exception.**
+- **gdev-002:** the old prompt's correct answer in the main run was luck. Repeated, it varies (3
+  different answers), while the new prompt gives the right value every time.
+- **gdev-048:** the dropped count in the main run did not repeat (3 / 3 correct with the count).
+
+Neither regression is caused by the changes. The main-run totals stay as measured, and the exception
+is recorded here rather than re-scored.
+
+**Limits:** these numbers come from one main run plus 3 repeats on two questions. Groq's answers vary
+from run to run, so a single before / after run on a small dev set can show false regressions (and
+false gains) of one or two questions.
