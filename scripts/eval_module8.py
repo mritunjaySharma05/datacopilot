@@ -398,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
                 break
     df = pd.DataFrame(records)
     summary = compare(df)
-    text = report(df, summary, args.mode) + f"\nRaw results: `{Path(csv_path).relative_to(ROOT)}` (gitignored).\n"
+    text = report(df, summary, args.mode) + f"\nRaw results: `{Path(csv_path).resolve().relative_to(ROOT)}` (gitignored).\n"
     if stopped:
         text += f"\n**Run stopped early:** {stopped}. Resume with the same --resume CSV later.\n"
     if args.out:
