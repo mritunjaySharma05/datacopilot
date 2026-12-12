@@ -10,7 +10,8 @@ Each question runs twice through the SQL step the API uses (domain notes + name 
 one retry), without the gate (as in the Module 6 dev evaluation):
   before  Module 7 behaviour: no TIE_RULE in the prompt, no olist note
   after   Module 8: TIE_RULE and the olist note
-Runs are paced under the Groq per-minute token budget; short 429s are waited out (RateLimitRetry).
+Runs are paced under the Groq per-minute token budget using the token counts Groq reports; short 429s are
+waited out (BatchProvider: 60 s per request, at most 2 min per wait).
 Groq's free plan also caps tokens per day (200,000, rolling 24 h): a 429 asking to wait more than
 DAILY_CAP_WAIT_S stops the run cleanly; every record is already in the CSV, so --resume continues it.
 
@@ -47,7 +48,9 @@ from datacopilot.pipeline import domain_notes, sql_generator  # noqa: E402
 DEV_FILES = (ROOT / "data" / "questions" / "module6_dev.jsonl", ROOT / "data" / "questions" / "module7_gate_dev.jsonl")
 OUT_DIR = ROOT / "data" / "results"
 ARMS = ("before", "after")
-DAILY_CAP_WAIT_S = 300   # a 429 asking to wait longer than this is the daily token cap, not the minute one
+DAILY_CAP_WAIT_S = 120   # a 429 asking to wait longer than this is the daily token cap, not the minute one
+MAX_WAIT_S = 120         # longest single wait before a retry
+REQUEST_TIMEOUT_S = 60   # per Groq request
 FIELDS = ["kind", "id", "dataset", "question", "arm", "sql", "strict", "relaxed", "error", "tokens", "seconds", "source"]
 LOG_LINE = re.compile(r"^\d+/\d+ (?P<id>.+?): before (?P<before>True|False), after (?P<after>True|False)$")
 
@@ -56,32 +59,53 @@ class DailyCapReached(Exception):
     """Groq's tokens-per-day cap: stop the run (records so far are saved) and resume later."""
 
 
-class DailyCapGuard:
-    """Wraps the Groq provider: turns a long-wait 429 into DailyCapReached so RateLimitRetry doesn't wait it out."""
+class BatchProvider:
+    """Groq provider wrapper for this batch run.
 
-    def __init__(self, inner, max_wait_s: float = DAILY_CAP_WAIT_S):
-        self.inner, self.max_wait_s = inner, max_wait_s
+    - every request times out after REQUEST_TIMEOUT_S (set on the provider);
+    - a 429 asking to wait more than `daily_cap_wait_s` is Groq's tokens-per-day cap (per-minute 429s ask for
+      seconds): raise DailyCapReached so the run saves and exits instead of sleeping for hours;
+    - shorter 429s and dropped / timed-out requests are retried, each wait capped at `max_wait_s`;
+    - complete_with_usage passes Groq's token counts through, so UsageMeter and the pacer see real numbers
+      (llm.RateLimitRetry hides them: that is why the first runs logged 0 tokens).
+    """
+
+    def __init__(self, inner, max_wait_s: float = MAX_WAIT_S, daily_cap_wait_s: float = DAILY_CAP_WAIT_S,
+                 max_attempts: int = 6, max_transient: int = 3, sleep=time.sleep):
+        self.inner, self.max_wait_s, self.daily_cap_wait_s = inner, max_wait_s, daily_cap_wait_s
+        self.max_attempts, self.max_transient, self.sleep = max_attempts, max_transient, sleep
         self.name, self.model = inner.name, inner.model
-
-    def _check(self, err):
-        from datacopilot.pipeline.llm import LLMRateLimitError
-        if isinstance(err, LLMRateLimitError) and (err.retry_after_s or 0) > self.max_wait_s:
-            raise DailyCapReached(f"Groq asks to wait {err.retry_after_s:.0f} s (daily token cap)") from err
-        raise err
-
-    def complete(self, prompt: str) -> str:
-        try:
-            return self.inner.complete(prompt)
-        except Exception as err:   # noqa: BLE001 (re-raised unless it is the daily cap)
-            self._check(err)
+        self.waited_s = 0.0
+        if hasattr(inner, "timeout_s"):
+            inner.timeout_s = REQUEST_TIMEOUT_S
 
     def complete_with_usage(self, prompt: str):
-        if not hasattr(self.inner, "complete_with_usage"):
-            return self.complete(prompt), None
-        try:
-            return self.inner.complete_with_usage(prompt)
-        except Exception as err:   # noqa: BLE001
-            self._check(err)
+        import requests
+        from datacopilot.pipeline.llm import LLMRateLimitError
+        rate, transient = 0, 0
+        while True:
+            try:
+                if hasattr(self.inner, "complete_with_usage"):
+                    return self.inner.complete_with_usage(prompt)
+                return self.inner.complete(prompt), None
+            except LLMRateLimitError as err:
+                wait = err.retry_after_s if err.retry_after_s is not None else 5.0
+                if wait > self.daily_cap_wait_s:
+                    raise DailyCapReached(f"Groq asks to wait {wait:.0f} s (daily token cap)") from err
+                rate += 1
+                if rate >= self.max_attempts:
+                    raise
+                wait = min(max(wait, 1.0), self.max_wait_s)
+            except (requests.Timeout, requests.ConnectionError):
+                transient += 1
+                if transient > self.max_transient:
+                    raise
+                wait = min(10.0 * transient, self.max_wait_s)
+            self.waited_s += wait
+            self.sleep(wait)
+
+    def complete(self, prompt: str) -> str:
+        return self.complete_with_usage(prompt)[0]
 
 
 def seed_from_log(path: Path, items: dict[str, tuple]) -> list[dict]:
@@ -292,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from datacopilot import service
     from datacopilot.pipeline.evidence import question_evidence
-    from datacopilot.pipeline.llm import RateLimitRetry, UsageMeter, get_provider
+    from datacopilot.pipeline.llm import UsageMeter, get_provider
     from datacopilot.pipeline.runner import SQLAttemptError, answer
     from datacopilot.questions import DIALECT
     from eval_questions import result_rows, score
@@ -319,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
 
     store = service.DatasetStore()
     store.open_all()
-    provider = RateLimitRetry(DailyCapGuard(get_provider()))
+    provider = BatchProvider(get_provider())
     pacer = TokenPacer(args.tokens_per_min)
 
     def run_one(item, a) -> dict:

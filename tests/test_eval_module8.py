@@ -82,23 +82,48 @@ def test_plan_runs_modes():
         em.plan_runs(items, set(), "sideways", {})
 
 
-def test_daily_cap_guard_stops_only_on_long_waits():
-    from datacopilot.pipeline.llm import LLMRateLimitError
+def test_batch_provider_waits_short_stops_on_daily_cap_and_passes_usage():
+    import requests
+    from datacopilot.pipeline.llm import LLMRateLimitError, TokenUsage
+
+    class Fake:
+        name, model, timeout_s = "groq", "m", 180
+
+        def __init__(self, errors):
+            self.errors, self.calls = list(errors), 0
+
+        def complete_with_usage(self, prompt):
+            self.calls += 1
+            if self.errors:
+                raise self.errors.pop(0)
+            return "SELECT 1", TokenUsage(prompt=100, completion=20)
+
+    waits = []
+    fake = Fake([LLMRateLimitError("429", 7), requests.Timeout(), LLMRateLimitError("429", None)])
+    bp = em.BatchProvider(fake, sleep=waits.append)
+    text, usage = bp.complete_with_usage("p")
+    assert text == "SELECT 1" and usage.total == 120 and fake.calls == 4
+    assert waits == [7, 10.0, 5.0] and fake.timeout_s == em.REQUEST_TIMEOUT_S == 60
+    with pytest.raises(em.DailyCapReached, match="959"):                    # daily cap: stop, don't wait
+        em.BatchProvider(Fake([LLMRateLimitError("429", 959)]), sleep=waits.append).complete("p")
+    capped = []
+    em.BatchProvider(Fake([LLMRateLimitError("429", em.DAILY_CAP_WAIT_S)]), sleep=capped.append).complete("p")
+    assert capped == [em.MAX_WAIT_S]                                         # every wait at most 2 min
+    with pytest.raises(LLMRateLimitError):
+        em.BatchProvider(Fake([LLMRateLimitError("429", 1)] * 6), sleep=waits.append).complete("p")
+
+
+def test_batch_provider_usage_reaches_the_meter():
+    from datacopilot.pipeline.llm import TokenUsage, UsageMeter
 
     class Fake:
         name, model = "groq", "m"
 
-        def __init__(self, wait):
-            self.wait = wait
-
-        def complete(self, prompt):
-            raise LLMRateLimitError("429", self.wait)
-    with pytest.raises(em.DailyCapReached, match="959"):
-        em.DailyCapGuard(Fake(959)).complete("p")
-    with pytest.raises(LLMRateLimitError):
-        em.DailyCapGuard(Fake(3)).complete("p")          # the per-minute limit: RateLimitRetry waits it out
-    with pytest.raises(LLMRateLimitError):
-        em.DailyCapGuard(Fake(None)).complete_with_usage("p")
+        def complete_with_usage(self, prompt):
+            return "x", TokenUsage(prompt=1500, completion=60)
+    meter = UsageMeter(em.BatchProvider(Fake(), sleep=lambda s: None))
+    meter.complete("p")
+    assert meter.usage.total == 1560 and meter.usage.calls == 1
 
 
 def test_compare_after_first_missing_before_is_not_a_pass():
