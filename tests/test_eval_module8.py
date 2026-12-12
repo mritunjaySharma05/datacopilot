@@ -149,3 +149,17 @@ def test_load_records_round_trip(tmp_path):
         .to_csv(path, index=False)
     [r] = em.load_records(path)
     assert r["strict"] is True and r["relaxed"] is False and em.load_records(tmp_path / "missing.csv") == []
+
+
+def test_repeat_plan_and_report():
+    items = [("dev", "a", "crop", "q", None), ("dev", "b", "ipl", "q", None)]
+    plan = em.repeat_plan(items, ["b"], 2)
+    assert [(i[1], arm, k) for i, arm, k in plan] == [("b", "before", 1), ("b", "after", 1), ("b", "before", 2), ("b", "after", 2)]
+    with pytest.raises(ValueError, match="zz"):
+        em.repeat_plan(items, ["zz"], 1)
+    recs = pd.DataFrame([
+        {"id": "b", "arm": "after", "strict": True, "relaxed": True, "sql": "SELECT 1"},
+        {"id": "b", "arm": "after", "strict": False, "relaxed": True, "sql": "SELECT  1"},
+        {"id": "b", "arm": "before", "strict": True, "relaxed": True, "sql": "SELECT 2"}])
+    text = em.repeat_report(recs)
+    assert "| b | after | 2 | 1 | 2 | 1 |" in text and "| b | before | 1 | 1 | 1 | 1 |" in text

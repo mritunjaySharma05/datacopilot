@@ -25,6 +25,9 @@ Modes:
     python scripts/eval_module8.py --mode after-first --seed-log data/results/module8_eval_run.log \
         --resume data/results/module8_eval.csv --out docs/results/module8_eval.md
     python scripts/eval_module8.py --limit 3          # smoke test
+    # run-to-run check of single questions: each one N times per arm, own CSV and report
+    python scripts/eval_module8.py --only gdev-002,gdev-048 --repeats 3 \
+        --resume data/results/module8_rerun.csv --out docs/results/module8_rerun.md
 """
 import argparse
 import contextlib
@@ -249,6 +252,27 @@ def compare(records: pd.DataFrame) -> dict:
     return out
 
 
+def repeat_plan(items: list[tuple], ids: list[str], repeats: int) -> list[tuple[tuple, str, int]]:
+    """(item, arm, k) for every named question, each arm, k = 1..repeats; arms interleaved to spread drift."""
+    chosen = [it for it in items if it[1] in ids]
+    missing = sorted(set(ids) - {it[1] for it in chosen})
+    if missing:
+        raise ValueError(f"unknown question ids: {', '.join(missing)}")
+    return [(it, a, k) for it in chosen for k in range(1, repeats + 1) for a in ARMS]
+
+
+def repeat_report(records: pd.DataFrame) -> str:
+    """Per question and arm: how many repeats were strict / relaxed correct, and the distinct answers' SQL."""
+    lines = ["# Module 8: run-to-run check of the regressed dev questions (Groq)", "",
+             "Each question ran several times with the Module 7 prompt (before) and the Module 8 prompt (after), "
+             "SQL step only, as in `module8_eval.md`.", "",
+             "| id | arm | runs | strict correct | relaxed correct | distinct SQL |", "|---|---|---|---|---|---|"]
+    for (qid, a), g in records.groupby(["id", "arm"], sort=True):
+        lines.append(f"| {qid} | {a} | {len(g)} | {int(g.strict.sum())} | {int(g.relaxed.sum())} | "
+                     f"{g.sql.str.replace(r'\s+', ' ', regex=True).nunique()} |")
+    return "\n".join(lines) + "\n"
+
+
 def _mark(v) -> str:
     return "-" if v is None or v != v else ("ok" if bool(v) else "no")
 
@@ -312,6 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--resume", type=Path, help="CSV to continue (and append to); created if missing")
     parser.add_argument("--seed-log", type=Path, help="progress log of a stopped run (results without SQL)")
     parser.add_argument("--out", type=Path, help="Markdown report")
+    parser.add_argument("--only", help="comma-separated question ids (with --repeats)")
+    parser.add_argument("--repeats", type=int, default=0, help="run each --only question N times per arm")
     args = parser.parse_args(argv)
 
     from datacopilot import service
@@ -375,6 +401,32 @@ def main(argv: list[str] | None = None) -> int:
         return rec
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if args.repeats:
+        ids = [i.strip() for i in (args.only or "").split(",") if i.strip()]
+        done = {(r["id"], r["arm"], r.get("source")) for r in records}
+        stopped = None
+        with open(csv_path, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS)
+            if f.tell() == 0:
+                w.writeheader()
+            for item, a, k in repeat_plan(items, ids, args.repeats):
+                if (item[1], a, f"repeat:{k}") in done:
+                    continue
+                try:
+                    rec = run_one(item, a)
+                except DailyCapReached as err:
+                    stopped = str(err)
+                    break
+                rec["source"] = f"repeat:{k}"
+                records.append(rec)
+                w.writerow({c: rec.get(c, "") for c in FIELDS})
+                f.flush()
+                print(f"{item[1]} [{a}] run {k}: {rec['strict']} ({rec['tokens']} tokens)", flush=True)
+        text = repeat_report(pd.DataFrame(records)) + (f"\n**Run stopped early:** {stopped}.\n" if stopped else "")
+        if args.out:
+            args.out.write_text(text, encoding="utf-8")
+        print(text)
+        return 2 if stopped else 0
     stopped = None
     with open(csv_path, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
