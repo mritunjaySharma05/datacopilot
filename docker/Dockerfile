@@ -15,6 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=5 \
     PYTHONPATH=/app/src
 # Debian security fixes newer than the base image (Module 8, I-15: trivy found 16 fixable high / critical
 # CVEs in the pinned image). The result depends on the build date; the trivy scan in
