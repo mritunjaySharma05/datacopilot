@@ -303,3 +303,48 @@ is recorded here rather than re-scored.
 **Limits:** these numbers come from one main run plus 3 repeats on two questions. Groq's answers vary
 from run to run, so a single before / after run on a small dev set can show false regressions (and
 false gains) of one or two questions.
+
+## Final redeploy for the demo (2026-12-13 / 14)
+
+The instance was started with `infra/start.sh` (owner request), then `infra/deploy.sh` ran with current
+`main`.
+- **First attempt:** failed in step 3/6. `pip install` timed out while building the linux/amd64 API
+  image, under emulation on the M2 Mac. Nothing was pushed, and the site kept running the previous
+  version.
+- **Checked, not the cause:**
+  - The pinned base digest is the multi-arch index (`sha256:f0fa218d...`, 2026-11-24 build, with a
+    linux/amd64 manifest).
+  - Every pinned package has a manylinux x86_64 wheel for Python 3.13.
+- **Fix (`2ad3d29`):** `PIP_DEFAULT_TIMEOUT=120` and `PIP_RETRIES=5` in the base stage. No version
+  changed.
+- **Retry:** succeeded. Images `datacopilot/api` and `datacopilot/ui`, tag **`2ad3d291a207`** (= HEAD).
+  The app restarted, and the site is live.
+
+**1. trivy 0.57.1 on the exact deployed images** (pulled from ECR by digest, linux/amd64, Debian 12.15,
+HIGH / CRITICAL). This record replaces the 2026-12-11 local scan.
+
+| Image | ECR digest | High + critical | Critical | With a Debian fix | Secrets |
+|---|---|---|---|---|---|
+| api `2ad3d291a207` | `sha256:99afbafd82b3...` | 15 | 2 | **0** | 0 |
+| ui `2ad3d291a207` | `sha256:5716975ca7f9...` | 15 | 2 | **0** | 0 |
+
+The findings are the same 15 as the local scan: zlib CVE-2023-45853 (minizip), SQLite (CVE-2025-7458 and
+4 high), ncurses, systemd / udev, gzip, acl and perl-base. None has a Debian fix yet. They are accepted
+for the demo, as decided in Module 7 / I-15.
+
+**2. API memory** (`docker stats` over SSM, about 2 min after start-up): the api container uses
+**467.5 MiB** (24% of 1.9 GB). This is below the 1 GB limit (D1), with all four datasets opened at
+start-up (`startup` log line: olist, ipl, f1, crop in 5.3 s). The ui uses 75.7 MiB and caddy 19.3 MiB.
+The host has 947 MiB available. All containers are healthy.
+
+**3. Cloud e2e** (`scripts/e2e_check.py --target cloud`): **7 / 7 pass**. Health (Groq gpt-oss-120b,
+4 datasets); happy path (33 states); domain note (IPL 2016 champion, Sunrisers Hyderabad); name lookup
+(Kohli 9,346 via 'V Kohli'); refusal (P 0.0027, LLM not called); wrong login (401 without a login or
+with a wrong one); log lines (4 / 4, no secrets).
+
+**4. Tie question on the live site:** "Which team has won the most IPL titles?" (ipl) is answered with
+**Chennai Super Kings 5 and Mumbai Indians 5**. The summary says they "share the highest titles (5)",
+and the SQL keeps ties with `HAVING COUNT(*) = (SELECT MAX(...))`. The gate P was 0.75, the total time
+1.24 s and the tokens 2,103.
+
+The instance is left **running** for the rehearsal and the demo.
