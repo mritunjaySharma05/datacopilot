@@ -9,12 +9,12 @@
 ![Python](https://img.shields.io/badge/Python-3.13-F4A259?style=flat-square&logo=python&logoColor=white&labelColor=14213D)
 ![DuckDB](https://img.shields.io/badge/DuckDB-SQL-F4A259?style=flat-square&logo=duckdb&logoColor=white&labelColor=14213D)
 ![AWS](https://img.shields.io/badge/AWS-deployed-F4A259?style=flat-square&labelColor=14213D)
-![Tests](https://img.shields.io/badge/tests-702_passing-F4A259?style=flat-square&logo=pytest&logoColor=white&labelColor=14213D)
+![Tests](https://img.shields.io/badge/tests-756_passing-F4A259?style=flat-square&logo=pytest&logoColor=white&labelColor=14213D)
 ![License](https://img.shields.io/badge/license-MIT-F4A259?style=flat-square&labelColor=14213D)
 
-[![Report](https://img.shields.io/badge/Read_the_report-14213D?style=for-the-badge&logo=adobeacrobatreader&logoColor=F4A259)](docs/reports/DataCopilot_Draft_Final_Report.pdf)
+[![Report](https://img.shields.io/badge/Read_the_report-14213D?style=for-the-badge&logo=adobeacrobatreader&logoColor=F4A259)](docs/reports/DataCopilot_Final_Report.pdf)
 [![User guide](https://img.shields.io/badge/User_guide-14213D?style=for-the-badge&logo=gitbook&logoColor=F4A259)](docs/deployment/USER_GUIDE.md)
-[![Slides](https://img.shields.io/badge/Slides-14213D?style=for-the-badge&logo=googleslides&logoColor=F4A259)](docs/presentation/DataCopilot_Module7_Slides.pdf)
+[![Slides](https://img.shields.io/badge/Slides-14213D?style=for-the-badge&logo=googleslides&logoColor=F4A259)](docs/presentation/DataCopilot_Final_Presentation.pdf)
 
 <sub>Capstone project, Saras AI Institute · Mritunjay Sharma · Supervisor: Akshay Taneja</sub>
 
@@ -133,7 +133,7 @@ Every answer shows its SQL, the names it matched in the data, and a CSV download
 | LLM: Groq gpt-oss-120b vs local Ollama | **51.1%** vs 33.3% strict (p = 0.0004) |
 | Domain notes + name lookup | Relaxed accuracy **61.1% → 73.3%** (p = 0.013) |
 | Live latency on AWS | Server p95 **1.95 s** · browser p95 3.31 s |
-| Testing | **59 of 60** test cases pass · **702** automated tests |
+| Testing | **59 of 60** test cases pass · **756** automated tests |
 | Security | 2 defects found and fixed · injection, secret and dependency scans pass |
 | User acceptance (4 external users) | **26 of 29** tasks (90%) · SUS **76.9** |
 
@@ -156,7 +156,7 @@ Every answer shows its SQL, the names it matched in the data, and a CSV download
 | CSV export | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
 | FastAPI service + Streamlit UI | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
 | AWS deployment with HTTPS, login and logging | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
-| Refusal reasons and dataset suggestions | ![planned](https://img.shields.io/badge/-planned-F4A259?style=flat-square) |
+| Refusal reasons, "Did you mean" names and dataset suggestions | ![done](https://img.shields.io/badge/-done-2E7D32?style=flat-square) |
 | File upload, PostgreSQL | ![out of scope](https://img.shields.io/badge/-out_of_scope-6B7280?style=flat-square) |
 
 <div align="right"><sub><a href="#readme-top">↑ Back to top</a></sub></div>
@@ -218,7 +218,7 @@ python scripts/build_questions.py --check
 <summary><b>Run the tests</b></summary>
 
 ```bash
-pytest                             # 702 tests, offline
+pytest                             # 756 tests, offline
 ```
 
 </details>
@@ -241,9 +241,8 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 <summary><b>What it can't do yet</b></summary>
 
 - **Some ordinary questions are refused.** The gate misses words like "champion" or "final" and names typed without accents; rewording works (see the [user guide](docs/deployment/USER_GUIDE.md)).
-- **Refusals don't explain why** yet, and don't suggest the right dataset. This was the main request in user testing.
 - **Four fixed datasets.** You can't upload your own data (out of scope for the capstone).
-- **"Most" questions can hide ties**, because the generated SQL keeps only the top row.
+- **LLM answers vary between runs.** The same question can get slightly different SQL; the SQL tab shows what was run.
 - **Free-plan LLM limits** cap throughput at a few hundred questions per hour.
 
 </details>
@@ -258,12 +257,13 @@ See the [deployment guide](docs/deployment/DEPLOYMENT_GUIDE.md): CloudFormation 
 - [x] Docker and AWS deployment with HTTPS and login (Module 5)
 - [x] End-to-end integration: charts, name lookup, domain notes (Module 6)
 - [x] Testing, security fixes, UAT with 4 users (Module 7)
-- [ ] Module 8: final report, presentation and live demo
-    - [ ] Refusal messages that explain why and suggest the right dataset
-    - [ ] Show ties in "most" and "top" answers
-    - [ ] English category names for olist
-    - [ ] Rounded values in CSV export
-    - [ ] Rebuild on a patched base image before the demo
+- [x] Module 8: final report, presentation and live demo
+    - [x] Refusal messages that explain why and suggest the right dataset
+    - [x] Show ties in "most" and "top" answers
+    - [x] English category names for olist
+    - [x] Rounded values in CSV export
+    - [x] Rebuild on a patched base image before the demo
+    - [x] Redesigned interface: dataset cards, question bar, example chips, answer card with tabs
 
 See [milestones](docs/planning/milestones.md) for details.
 
@@ -279,7 +279,7 @@ See [milestones](docs/planning/milestones.md) for details.
 | 5 · Cloud deployment | [PDF](docs/reports/DataCopilot_Module5_Submission.pdf) | [architecture](docs/deployment/ARCHITECTURE.md) |
 | 6 · Integration | [PDF](docs/reports/DataCopilot_Module6_Submission.pdf) | [integration](docs/results/integration.md) · [demo](docs/demo/DEMO_CHECKLIST.md) |
 | 7 · Testing and UAT | [PDF](docs/reports/DataCopilot_Module7_Report.pdf) | [testing](docs/results/module7_testing.md) · [UAT](docs/testing/uat/UAT_RESULTS.md) · [slides](docs/presentation/DataCopilot_Module7_Slides.pdf) |
-| 8 · Final | [Draft report](docs/reports/DataCopilot_Draft_Final_Report.pdf) | In progress |
+| 8 · Final | [Final report](docs/reports/DataCopilot_Final_Report.pdf) | [executive summary](docs/reports/DataCopilot_Executive_Summary.pdf) · [reflection](docs/reports/DataCopilot_Reflection.pdf) · [final slides](docs/presentation/DataCopilot_Final_Presentation.pdf) · [Module 8 changes](docs/results/module8_changes.md) |
 
 [User guide](docs/deployment/USER_GUIDE.md) · [Milestones](docs/planning/milestones.md)
 
@@ -289,7 +289,7 @@ See [milestones](docs/planning/milestones.md) for details.
 ```
 datacopilot/
 ├── src/datacopilot/   # api, pipeline (gate, validator, executor, explainer), ui
-├── tests/             # 702 pytest tests
+├── tests/             # 756 pytest tests
 ├── scripts/           # data preparation, evaluation, performance and cloud checks
 ├── models/            # trained answerability gate
 ├── data/              # question sets (raw and processed data not committed)
